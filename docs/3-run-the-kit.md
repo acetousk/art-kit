@@ -60,6 +60,8 @@ Normal messages during the run:
 
 If the script stops (or you press **Ctrl+C**), run `sudo sh kiosk/install.sh` again. It skips finished steps and resumes downloads.
 
+To undo the kiosk lockdown at any time, run `sudo sh kiosk/uninstall.sh` (keeps `/home/$KID/Art`, Tailscale, and the cached Library; add `--purge-library` to delete the Library cache too). Safe to run more than once.
+
 ## 5. Manual steps
 
 Do steps **a** through **d** before you reboot. After reboot, the device auto-logs in to the kiosk with no local terminal, so Tailscale SSH is your way back in.

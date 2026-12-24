@@ -66,7 +66,7 @@ hostnamectl set-hostname "$HOST"
 step 3 "Kid account (autologin; no sudo, password locked)"
 id "$KID" >/dev/null 2>&1 || useradd -m "$KID"
 gpasswd -d "$KID" wheel >/dev/null 2>&1 || true
-passwd -l "$KID"
+case "$(passwd -S "$KID" 2>/dev/null | awk '{print $2}')" in L|LK) ;; *) passwd -l "$KID" ;; esac
 runuser -u "$KID" -- mkdir -p /home/$KID/Art/Drawing   # as the kid: root never writes through a path in her home
 cat > /etc/gdm/custom.conf <<EOF
 [daemon]
@@ -257,7 +257,7 @@ printf 'install usb-storage /bin/false\ninstall uas /bin/false\n' > /etc/modprob
 systemctl set-default graphical.target
 systemctl enable gdm
 runuser -u "$ADMIN" -- sudo -n true || { echo "ERROR: passwordless sudo failed for $ADMIN; keeping password." >&2; exit 1; }
-passwd -l "$ADMIN"
+case "$(passwd -S "$ADMIN" 2>/dev/null | awk '{print $2}')" in L|LK) ;; *) passwd -l "$ADMIN" ;; esac
 
 cat <<EOF
 
