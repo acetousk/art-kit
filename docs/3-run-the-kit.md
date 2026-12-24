@@ -24,10 +24,12 @@ Choose one option.
 
 | Line | Set to | Example |
 |---|---|---|
-| `KID` | The kid's user name. Use a nickname, not a real name. | `kid` |
-| `ADMIN` | Your user name from the install. Must match exactly. | `helper` |
+| `KID` | The kid's user name. Use a nickname, not a real name. **Must be different from `ADMIN`.** | `kid` |
+| `ADMIN` | Your current Fedora login (`whoami`). **Must match exactly.** | `helper` |
 | `HOST` | The device name on your Tailscale network | `art-kiosk` |
 | `SURFACE` | `yes` for a Microsoft Surface. `no` for any other device. | `no` |
+
+Check with `whoami` before you save. Do **not** put your logged-in user in `KID`.
 
 ## 3. Check the internet
 
@@ -54,9 +56,9 @@ Normal messages during the run:
 - **`Locking password for user ...`**: expected. The kid account auto-logs in with no password. `$ADMIN` uses Tailscale SSH with passwordless `sudo`.
 - **Surface MOK message**: expected. `surface-secureboot` queues a signing key for **MokManager** on the next reboot (explained below).
 
-**You should see:** `Done. Manual steps left: see the comment block at the end of this file.`
+**You should see:** `Done. Run these commands BEFORE you reboot` followed by the numbered commands.
 
-If the script stops with an error, read the last lines. Fix the cause. Then run the command again.
+If the script stops (or you press **Ctrl+C**), run `sudo sh kiosk/install.sh` again. It skips finished steps and resumes downloads.
 
 ## 5. Manual steps
 
@@ -68,7 +70,7 @@ Do steps **a** through **d** before you reboot. After reboot, the device auto-lo
 | **b** | Set the GRUB password. It blocks boot-menu edits. A normal boot needs no password. | `sudo grub2-setpassword` | A prompt for the password, twice |
 | **c** | Connect Tailscale. Open the link. Sign in. Then in the Tailscale admin console, turn off key expiry for this device, and check `ssh $ADMIN@$HOST true` from your computer. | `sudo tailscale up --ssh` | A sign-in link |
 | **d** | Start T3 Code for `$ADMIN`. Open the link. On your computer, add the device in T3 Code: **Settings**, **Environments**, **Add environment**, **SSH**, `$ADMIN@$HOST`. | `sudo -iu $ADMIN t3 up` | A sign-in link |
-| **e** | **Surface only.** Restart. On the blue **MokManager** screen: **Enroll MOK**, **Continue**, **Yes**, type `surface`, then restart. Then turn on Secure Boot in UEFI (hold **Volume Up** and press **Power**). Other devices: restart only. | `sudo reboot` | The kiosk starts after restart |
+| **e** | **Surface only.** Restart. On the blue **MokManager** screen: **Enroll MOK**, **Continue**, **Yes**, type `surface`, then restart. Then turn Secure Boot back on in UEFI (hold **Volume Up** + **Power** → **Security** → **Secure Boot** → **Microsoft & 3rd-party CA**). Other devices: restart only. | `sudo reboot` | The kiosk starts after restart |
 | **f** | Restart into UEFI (Surface: hold **Volume Up** and press **Power**). Set a UEFI password. Turn off boot from USB. Keep the password with the root password. A USB system has no kiosk and no firewall. Disk encryption is off (`docs/2`): if the device can be stolen, think about it, but then each start needs a password. | `sudo reboot` | UEFI asks for the password |
 | **g** | Connect Wi-Fi. Use this only if Wi-Fi is down. Replace `<SSID>` and `<password>`. Keep the quotes. | `sudo nmcli device wifi connect "<SSID>" password "<password>"` | `successfully activated` |
 

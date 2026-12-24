@@ -30,6 +30,16 @@ You need a USB stick of 8 GB or more. Writing erases the stick.
 
 ## 3. Boot from the USB stick
 
+**Surface only — turn off Secure Boot first** (otherwise the USB fails with `Verification failed: Security Violation`):
+
+1. Hold **Power** for 15 seconds until the Surface is completely off.
+2. Hold **Volume Up**, then press and release **Power**. Keep holding **Volume Up** until Surface UEFI opens.
+3. Choose **Security** → **Secure Boot** → **Change configuration** → **None** → **OK**.
+4. Choose **Boot configuration** and make sure **USB Storage** is enabled.
+5. Choose **Exit** → **Restart now**. A red unlocked bar at boot is normal while Secure Boot is off.
+
+Now boot the USB stick:
+
 1. Plug the USB stick into the device.
 2. Turn the device off.
 3. Turn it on. Press the boot menu key for your device.
@@ -52,7 +62,7 @@ Follow the installer in this order.
 | Language, keyboard | Your language and keyboard |
 | Network & Host Name | Connect to Wi-Fi. Wait until it shows connected. |
 | Software Selection | **Minimal Install** |
-| Installation Destination | Whole disk (see disk layout below) |
+| Installation Destination | Whole disk, **Automatic**, `btrfs`, **Disk encryption OFF** (see below) |
 | User Creation | Only `$ADMIN` (see user table below) |
 | Root Account | Skip. You set the root password later. |
 
@@ -70,9 +80,9 @@ Follow the installer in this order.
 | User | Create at install? | Make administrator? |
 |---|---|---|
 | `$ADMIN` | Yes | Yes. Tick **Make this user administrator**. |
-| `$KID` | No. `install.sh` creates it. | Never. |
+| `$KID` | **No.** `install.sh` creates it later. | Never. |
 
-Use the same name for `$ADMIN` that you set in `kit.conf` later.
+Do **not** create the kid's account here. Use the exact `$ADMIN` name in `kit.conf` later.
 
 ## 5. Finish the install
 
@@ -86,7 +96,7 @@ Use the same name for `$ADMIN` that you set in `kit.conf` later.
 
 | Device | Secure Boot during install | After install |
 |---|---|---|
-| Surface | Off | Turn on after the MOK step in [3-run-the-kit.md](3-run-the-kit.md), section 5, step e. |
+| Surface | Off (set in section 3) | Turn back on (**Microsoft & 3rd-party CA**) after the MOK step in [3-run-the-kit.md](3-run-the-kit.md), section 5, step e. |
 | Other | Leave on or off. Both work. | Nothing to do. |
 
 Surface MOK note: the blue **MokManager** screen appears after the first reboot that follows `install.sh`. Choose **Enroll MOK**, then **Continue**, then **Yes**. Type the password `surface` (QWERTY layout).
