@@ -63,7 +63,7 @@ Follow the installer in this order.
 | Network & Host Name | Connect to Wi-Fi. Wait until it shows connected. |
 | Software Selection | **Minimal Install** |
 | Installation Destination | Whole disk, **Automatic**, `btrfs`, **Disk encryption OFF** (see below) |
-| User Creation | Only `$ADMIN` (see user table below) |
+| User Creation *(if shown)* | Only `$ADMIN` (see user table below). Some Fedora images ask for this on first boot instead. |
 | Root Account | Skip. You set the root password later. |
 
 ### Disk layout
@@ -84,13 +84,13 @@ Follow the installer in this order.
 
 Do **not** create the kid's account here. Use the exact `$ADMIN` name in `kit.conf` later.
 
-## 5. Finish the install
+## 5. Finish the install and first boot
 
-1. Click **Begin Installation**. Wait until it finishes.
+1. Click **Begin Installation** (or **Install**). Wait until it finishes.
 2. Remove the USB stick.
 3. Restart the device.
-
-**You should see:** a text login prompt. Log in as `$ADMIN`.
+4. **If Fedora opens a Welcome / Create User screen on first boot:** create **only `$ADMIN`** (administrator, with a password — **not** the kid's account), connect Wi-Fi if asked, finish the welcome screen, and open **Terminal**.
+5. **If Fedora shows a text login prompt:** log in as `$ADMIN`.
 
 ## 6. Secure Boot
 
