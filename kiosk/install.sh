@@ -4,6 +4,11 @@
 set -e
 
 . "$(dirname "$0")/../kit.conf"   # KID, ADMIN, HOST, SURFACE
+[ "$KID" != "$ADMIN" ] || { echo "ERROR: KID and ADMIN in kit.conf must be different." >&2; exit 1; }
+if [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != "$ADMIN" ]; then
+  echo "ERROR: kit.conf has ADMIN=$ADMIN, but you ran sudo as $SUDO_USER. Set ADMIN=$SUDO_USER in kit.conf first." >&2
+  exit 1
+fi
 step() { printf '\n==> [%s/15] %s\n' "$1" "$2"; }
 
 # 1. linux-surface kernel (Surface devices only): pen (iptsd), touch, Wi-Fi fixes.
@@ -168,9 +173,11 @@ systemctl enable nftables
 # 9. Admin user $ADMIN (sudo). No password login; access only over Tailscale SSH.
 step 9 "Admin account (password locked; Tailscale SSH + passwordless sudo)"
 id "$ADMIN" >/dev/null 2>&1 || useradd -m -G wheel "$ADMIN"
-printf '%s ALL=(ALL) NOPASSWD: ALL\n' "$ADMIN" > "/etc/sudoers.d/90-$ADMIN.tmp"
-chmod 440 "/etc/sudoers.d/90-$ADMIN.tmp"
-mv -f "/etc/sudoers.d/90-$ADMIN.tmp" "/etc/sudoers.d/90-$ADMIN"
+printf '%s ALL=(ALL) NOPASSWD: ALL\n' "$ADMIN" > /etc/sudoers.d/90-artkit-admin.tmp
+chmod 440 /etc/sudoers.d/90-artkit-admin.tmp
+! command -v visudo >/dev/null 2>&1 || visudo -cf /etc/sudoers.d/90-artkit-admin.tmp
+mv -f /etc/sudoers.d/90-artkit-admin.tmp /etc/sudoers.d/90-artkit-admin
+runuser -u "$ADMIN" -- sudo -n true || { echo "ERROR: passwordless sudo failed for $ADMIN; keeping password." >&2; exit 1; }
 passwd -l "$ADMIN"
 
 # 10. Tailscale (remote access) and automatic updates (night reboot: see kiosk-maintenance-plan.md).
