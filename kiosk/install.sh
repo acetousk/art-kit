@@ -29,6 +29,7 @@ if grep -q "$SW" /etc/fstab && ! swapon --show=NAME | grep -q /var/swapfile && !
   sed -i "\|$SW|d" /etc/fstab
 fi
 if ! grep -q "$SW" /etc/fstab; then
+  swapoff /var/swapfile 2>/dev/null || true
   rm -f /var/swapfile   # a part-made file from an earlier run
   # All in an "if": under set -e a failed step must not stop the install.
   if { if [ "$(findmnt -no FSTYPE -T /var)" = btrfs ]; then btrfs filesystem mkswapfile --size 2g /var/swapfile
@@ -131,6 +132,7 @@ done
 echo "[org/gnome/mutter]" >> /etc/dconf/db/local.d/00-kiosk
 echo "overlay-key=''" >> /etc/dconf/db/local.d/00-kiosk
 echo "/org/gnome/mutter/overlay-key" >> /etc/dconf/db/local.d/locks/00-kiosk
+mkdir -p /etc/dconf/profile
 grep -q '^system-db:local' /etc/dconf/profile/user 2>/dev/null || printf 'user-db:user\nsystem-db:local\n' > /etc/dconf/profile/user
 dconf update
 echo 'kernel.sysrq = 0' > /etc/sysctl.d/90-kiosk.conf
@@ -166,9 +168,10 @@ systemctl enable nftables
 # 9. Admin user $ADMIN (sudo). No password login; access only over Tailscale SSH.
 step 9 "Admin account (password locked; Tailscale SSH + passwordless sudo)"
 id "$ADMIN" >/dev/null 2>&1 || useradd -m -G wheel "$ADMIN"
+printf '%s ALL=(ALL) NOPASSWD: ALL\n' "$ADMIN" > "/etc/sudoers.d/90-$ADMIN.tmp"
+chmod 440 "/etc/sudoers.d/90-$ADMIN.tmp"
+mv -f "/etc/sudoers.d/90-$ADMIN.tmp" "/etc/sudoers.d/90-$ADMIN"
 passwd -l "$ADMIN"
-echo "$ADMIN ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/90-$ADMIN
-chmod 440 /etc/sudoers.d/90-$ADMIN
 
 # 10. Tailscale (remote access) and automatic updates (night reboot: see kiosk-maintenance-plan.md).
 step 10 "Tailscale and automatic updates"
@@ -191,7 +194,10 @@ python3 -m pip install --root-user-action=ignore 'pypdfium2==5.15.2'   # PDF pag
 mkdir -p /var/lib/art-kit && chmod 755 /var/lib/art-kit
 [ -L /home/$KID/Library ] || rm -rf /home/$KID/Library
 ln -sfn /var/lib/art-kit/Library /home/$KID/Library
-python3 "$(dirname "$0")/../library/build_library.py" || echo "WARNING: build_library.py failed. Run it again (it resumes)."
+python3 "$(dirname "$0")/../library/build_library.py" || {
+  rc=$?; [ "$rc" -eq 130 ] && exit 130
+  echo "WARNING: build_library.py failed. Run it again (it resumes)."
+}
 rm -rf /opt/art-kit/app && mkdir -p /opt/art-kit && cp -r "$(dirname "$0")/../app" /opt/art-kit/app
 
 # 13. Offline 3D apps. Keep network and file access limited for the kid.
@@ -208,7 +214,7 @@ flatpak override --system org.blender.Blender --nosocket=wayland --socket=x11   
 flatpak override --system com.sweethome3d.Sweethome3d --env=_JAVA_OPTIONS="-Xmx700m -XX:+UseSerialGC -Dsun.java2d.opengl=false"
 # Blender: save the kid's preferences once (not on a rerun), so no Quick Setup or splash. Emulate 3 Button Mouse for a pen.
 BV=$(LC_ALL=C flatpak info org.blender.Blender | awk '$1 == "Version:" { split($2, v, "."); print v[1] "." v[2] }')   # e.g. 4.5
-[ -f /home/$KID/.var/app/org.blender.Blender/config/blender/$BV/config/userpref.blend ] ||
+[ -s /home/$KID/.var/app/org.blender.Blender/config/blender/$BV/config/userpref.blend ] ||
 (cd / && runuser -u "$KID" -- flatpak run org.blender.Blender -b --factory-startup --python-expr \
   "import bpy; p = bpy.context.preferences; p.view.show_splash = False; p.inputs.use_mouse_emulate_3_button = True; bpy.ops.wm.save_userpref()")
 
