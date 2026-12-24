@@ -22,7 +22,7 @@ For the setup adult. Do the checks below. Use Tailscale SSH from your computer, 
 
 ## 3. Automatic updates
 
-`install.sh` step 10 turns on `dnf5-automatic`. Updates install on their own.
+`install.sh` step 9 turns on `dnf5-automatic`. Updates install on their own.
 
 | Setting | Value |
 |---|---|
