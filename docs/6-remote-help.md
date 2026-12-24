@@ -13,7 +13,7 @@ For the setup adult. Do this after [3-run-the-kit.md](3-run-the-kit.md). You use
 ## 2. Set up Tailscale (once)
 
 1. On your computer, install Tailscale. Sign in with the **same account** as the device.
-2. On the device, check that step e in [3-run-the-kit.md](3-run-the-kit.md) is done.
+2. On the device, check that step c in [3-run-the-kit.md](3-run-the-kit.md) is done.
 3. In the Tailscale admin console, open **Machines**. Select the device. Click **Disable key expiry**.
 4. Open the tailnet policy file (**Access controls**).
 5. Replace the default `check` SSH rule with this rule. Put in your `$ADMIN` name.

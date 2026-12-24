@@ -10,7 +10,7 @@ Choose one option.
 
 | Option | Commands |
 |---|---|
-| **A. Git** (use this) | `sudo dnf install -y git`<br>`git clone -b kit-v1 https://github.com/acetousk/art-kit.git`<br>`cd art-kit` |
+| **A. Git** (use this) | `sudo dnf install -y git`<br>`git clone https://github.com/acetousk/art-kit.git`<br>`cd art-kit` |
 | **B. ZIP** | Download the ZIP from the GitHub page. Then run `sudo dnf install -y unzip`, `unzip <file>.zip`, and `cd` into the new folder. |
 
 **You should see:** a folder with `kit.conf`, `kiosk/`, and `docs/` in it.
@@ -48,7 +48,11 @@ sudo sh kiosk/install.sh
 
 Run it with `sh`. The file is not marked as a program.
 
-This step takes a long time. The library download is about 3 GB.
+This step takes a long time. The library download is about 3 GB. The script prints `[1/15]` through `[15/15]` and live download/render progress.
+
+Normal messages during the run:
+- **`Locking password for user ...`**: expected. The kid account auto-logs in with no password. `$ADMIN` uses Tailscale SSH with passwordless `sudo`.
+- **Surface MOK message**: expected. `surface-secureboot` queues a signing key for **MokManager** on the next reboot (explained below).
 
 **You should see:** `Done. Manual steps left: see the comment block at the end of this file.`
 
@@ -56,17 +60,23 @@ If the script stops with an error, read the last lines. Fix the cause. Then run 
 
 ## 5. Manual steps
 
-Do these steps in order. Do not skip one.
+Do steps **a** through **d** before you reboot. After reboot, the device auto-logs in to the kiosk with no local terminal, so Tailscale SSH is your way back in.
 
 | Step | What to do | Command | You should see |
 |---|---|---|---|
 | **a** | Set the root password. Use a long password. Only you know it. | `sudo passwd root` | `all authentication tokens updated successfully` |
 | **b** | Set the GRUB password. It blocks boot-menu edits. A normal boot needs no password. | `sudo grub2-setpassword` | A prompt for the password, twice |
-| **c** | **Surface only.** Restart. At the blue MokManager screen: **Enroll MOK**, **Continue**, **Yes**, type `surface`, then restart. Then turn on Secure Boot in UEFI (hold **Volume Up** and press **Power**). Other devices: restart only. | `sudo reboot` | The kiosk starts after restart |
-| **d** | Restart into UEFI (Surface: hold **Volume Up** and press **Power**). Set a UEFI password. Turn off boot from USB. Keep the password with the root password. A USB system has no kiosk and no firewall. Disk encryption is off (`docs/2`): if the device can be stolen, think about it, but then each start needs a password. | `sudo reboot` | UEFI asks for the password |
-| **e** | Connect Tailscale. Open the link. Sign in. Then in the Tailscale admin console, turn off key expiry for this device. | `sudo tailscale up --ssh` | A sign-in link |
-| **f** | Start T3 Code for `$ADMIN`. Open the link. On your computer, add the device in T3 Code: **Settings**, **Environments**, **Add environment**, **SSH**, `$ADMIN@$HOST`. | `sudo -iu $ADMIN t3 up` | A sign-in link |
+| **c** | Connect Tailscale. Open the link. Sign in. Then in the Tailscale admin console, turn off key expiry for this device, and check `ssh $ADMIN@$HOST true` from your computer. | `sudo tailscale up --ssh` | A sign-in link |
+| **d** | Start T3 Code for `$ADMIN`. Open the link. On your computer, add the device in T3 Code: **Settings**, **Environments**, **Add environment**, **SSH**, `$ADMIN@$HOST`. | `sudo -iu $ADMIN t3 up` | A sign-in link |
+| **e** | **Surface only.** Restart. On the blue **MokManager** screen: **Enroll MOK**, **Continue**, **Yes**, type `surface`, then restart. Then turn on Secure Boot in UEFI (hold **Volume Up** and press **Power**). Other devices: restart only. | `sudo reboot` | The kiosk starts after restart |
+| **f** | Restart into UEFI (Surface: hold **Volume Up** and press **Power**). Set a UEFI password. Turn off boot from USB. Keep the password with the root password. A USB system has no kiosk and no firewall. Disk encryption is off (`docs/2`): if the device can be stolen, think about it, but then each start needs a password. | `sudo reboot` | UEFI asks for the password |
 | **g** | Connect Wi-Fi. Use this only if Wi-Fi is down. Replace `<SSID>` and `<password>`. Keep the quotes. | `sudo nmcli device wifi connect "<SSID>" password "<password>"` | `successfully activated` |
+
+### What is MokManager? (Surface only)
+
+**MokManager** (Machine Owner Key Manager) is a blue boot screen that appears once after `install.sh` installs the `linux-surface` kernel. It adds the `linux-surface` signing key to UEFI so your Surface lets that kernel boot once you turn **Secure Boot** back on.
+
+When MokManager asks for a password, type **`surface`**. That is a one-time enrollment password set by the `surface-secureboot` package — **not** your Linux or root password.
 
 Step g is last in the list. Steps 1 to 4 need Wi-Fi first. Connect Wi-Fi before you run `install.sh`.
 

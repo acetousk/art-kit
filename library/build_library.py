@@ -414,6 +414,7 @@ def build(lib, cache, kit=KIT, dry=False, only='.', blender_src='/tmp/books/blen
     pc = os.path.join(lib, 'Painting', 'Pepper-and-Carrot')
     for i, r in enumerate(eps):
         ep, text = col(r, 0), 'Pepper&Carrot %d of %d' % (i + 1, len(eps))
+        step(text)
         if fetch(col(r, 1), os.path.join(cache, ep + '.zip'), text):
             if not glob.glob(os.path.join(pc, ep, '*.kra')) and not unzip(os.path.join(cache, ep + '.zip'), os.path.join(pc, ep), dry):
                 todo.append(ep)
@@ -422,6 +423,7 @@ def build(lib, cache, kit=KIT, dry=False, only='.', blender_src='/tmp/books/blen
             todo.append(ep)
         done()
     br, brd = 'https://www.peppercarrot.com/extras/resources/deevad-bundle_25.01.zip', os.path.join(lib, 'Painting', 'Brushes')  # from davidrevoy.com/article1060
+    step('Brushes')
     if fetch(br, os.path.join(cache, 'deevad-bundle_25.01.zip'), 'Brushes'):
         if not (os.path.isdir(brd) and os.listdir(brd)) and not unzip(os.path.join(cache, 'deevad-bundle_25.01.zip'), brd, dry):
             todo.append('Brushes')
@@ -450,10 +452,28 @@ def build(lib, cache, kit=KIT, dry=False, only='.', blender_src='/tmp/books/blen
 
 def main():
     lib = os.environ.get('LIB_ROOT', '/var/lib/art-kit/Library')
-    todo = build(lib, os.environ.get('CACHE', '/var/cache/art-kit'), dry=bool(os.environ.get('DRY')),
+    dry = bool(os.environ.get('DRY'))
+    tty, last = sys.stdout.isatty(), [None]
+
+    def show(done, total, text, mb):
+        if not text:
+            return
+        pct = min(99, int(100 * mb / TOTAL_MB)) if mb else int(100 * done / max(1, total))
+        line = '%3d%% [%d/%d] %4d MB  %s' % (pct, min(total, int(done) + 1), total, mb, text)
+        if tty:
+            print('\r\033[2K' + line[:100], end='', flush=True)
+        else:
+            key = text.split(' (', 1)[0]
+            if key != last[0]:
+                last[0] = key
+                print(line, flush=True)
+
+    todo = build(lib, os.environ.get('CACHE', '/var/cache/art-kit'), dry=dry,
                  only=os.environ.get('ONLY', '.'), blender_src=os.environ.get('BLENDER_SRC', '/tmp/books/blender-manual'),
-                 check=not os.environ.get('DRY'))
-    if not os.environ.get('DRY'):
+                 check=not dry, progress=None if dry else show)
+    if tty and not dry:
+        print()
+    if not dry:
         print('== Sizes')
         for d in sorted(os.listdir(lib)) + ['']:
             p = os.path.join(lib, d)

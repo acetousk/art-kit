@@ -4,9 +4,11 @@
 set -e
 
 . "$(dirname "$0")/../kit.conf"   # KID, ADMIN, HOST, SURFACE
+step() { printf '\n==> [%s/15] %s\n' "$1" "$2"; }
 
 # 1. linux-surface kernel (Surface devices only): pen (iptsd), touch, Wi-Fi fixes.
 if [ "$SURFACE" = yes ]; then
+step 1 "Surface kernel and Secure Boot key (MOK)"
 dnf config-manager addrepo --overwrite --from-repofile=https://pkg.surfacelinux.com/fedora/linux-surface.repo
 dnf install -y --allowerasing kernel-surface iptsd libwacom-surface kernel-surface-default-watchdog
 dnf install -y surface-secureboot
@@ -14,6 +16,7 @@ systemctl enable linux-surface-default-watchdog.path
 fi
 
 # 2. GNOME Kiosk (Wayland, one app) + Krita. No desktop. Wi-Fi for updates and admin.
+step 2 "GNOME Kiosk, Krita, and swap"
 dnf install -y --setopt=install_weak_deps=False gnome-kiosk gdm gnome-session \
   xorg-x11-server-Xwayland iio-sensor-proxy krita NetworkManager-wifi linux-firmware nftables
 # Build the MIME cache: without it GTK cannot load icons, and Krita's file dialog aborts (Ctrl+S crash).
@@ -38,6 +41,7 @@ systemctl enable gdm
 hostnamectl set-hostname "$HOST"
 
 # 3. Kid user: no sudo, GDM autologin into the Krita kiosk session.
+step 3 "Kid account (autologin; password locked on purpose)"
 id "$KID" >/dev/null 2>&1 || useradd -m "$KID"
 passwd -l "$KID"
 runuser -u "$KID" -- mkdir -p /home/$KID/Art/Drawing   # as the kid: root never writes through a path in her home
@@ -50,6 +54,7 @@ mkdir -p /var/lib/AccountsService/users
 printf '[User]\nSession=krita-kiosk\nSystemAccount=false\n' > /var/lib/AccountsService/users/$KID
 
 # 4. Session = GNOME Kiosk + Krita, the dock, and the Library app. Root-owned files; the kid cannot edit them.
+step 4 "Kiosk session files"
 #    Only one app runs at a time (less memory): the dock closes the open app before it starts the next one.
 #    If an app crashes, systemd starts it again. If the kid quits it, the dock opens Krita.
 cat > /usr/share/wayland-sessions/krita-kiosk.desktop <<'EOF'
@@ -109,6 +114,7 @@ RestartSec=1
 EOF
 
 # 5. No VT switching, no SysRq, no extra consoles.
+step 5 "Lock down TTYs and shortcuts"
 mkdir -p /etc/dconf/db/local.d/locks
 : > /etc/dconf/db/local.d/00-kiosk
 : > /etc/dconf/db/local.d/locks/00-kiosk
@@ -132,9 +138,11 @@ mkdir -p /etc/systemd/logind.conf.d
 printf '[Login]\nNAutoVTs=0\nReserveVT=0\n' > /etc/systemd/logind.conf.d/kiosk.conf
 
 # 6. Block USB storage (no outside files or plugins).
+step 6 "Block USB storage"
 printf 'install usb-storage /bin/false\ninstall uas /bin/false\n' > /etc/modprobe.d/kiosk-usb.conf
 
 # 7. Remove Krita's Python support (Scripter = shell escape). _netsharedpath keeps it out after upgrades.
+step 7 "Remove Krita Python plugin"
 PY_SO=$(rpm -qla 'krita*' | grep -E 'kritapykrita\.so$' | paste -sd:)
 [ -n "$PY_SO" ] || { echo "ERROR: kritapykrita.so not found; check Krita's Python plugin by hand." >&2; exit 1; }
 echo "%_netsharedpath $PY_SO" > /etc/rpm/macros.kiosk
@@ -143,6 +151,7 @@ echo "$PY_SO" | tr : '\n' | xargs rm -f
 printf 'imageWidthDef=1920\nimageHeightDef=1200\nimageResolutionDef=150\nundoStackLimit=30\nAutoSaveInterval=300\n' > /etc/xdg/kritarc
 
 # 8. No network for the kid user. Root, Tailscale, and the admin keep network.
+step 8 "Block network for kid account"
 cat > /etc/nftables/kiosk.nft <<EOF
 table inet kiosk {
   chain output {
@@ -155,12 +164,14 @@ grep -q kiosk.nft /etc/sysconfig/nftables.conf || echo 'include "/etc/nftables/k
 systemctl enable nftables
 
 # 9. Admin user $ADMIN (sudo). No password login; access only over Tailscale SSH.
+step 9 "Admin account (password locked; Tailscale SSH + passwordless sudo)"
 id "$ADMIN" >/dev/null 2>&1 || useradd -m -G wheel "$ADMIN"
 passwd -l "$ADMIN"
 echo "$ADMIN ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/90-$ADMIN
 chmod 440 /etc/sudoers.d/90-$ADMIN
 
 # 10. Tailscale (remote access) and automatic updates (night reboot: see kiosk-maintenance-plan.md).
+step 10 "Tailscale and automatic updates"
 dnf config-manager addrepo --overwrite --from-repofile=https://pkgs.tailscale.com/stable/fedora/tailscale.repo
 dnf install -y tailscale dnf5-plugin-automatic
 systemctl enable --now tailscaled
@@ -169,9 +180,11 @@ printf '[commands]\napply_updates = yes\nreboot = never\n' > /etc/dnf/automatic.
 systemctl enable dnf5-automatic.timer
 
 # 11. T3 Code for the admin user (never as root).
+step 11 "T3 Code"
 su - "$ADMIN" -c 'curl -fsSL https://t3.codes/install.sh | sh'
 
 # 12. Library (read-only for the kid) and the Library app. build_library.py lists the sources and makes the search index.
+step 12 "Library (~3 GB download and page render)"
 dnf install -y python3-gobject gtk4 webkitgtk6.0 python3-markdown python3-pillow python3-pip urw-base35-fonts xdotool xprop wmctrl
 python3 -m pip install --root-user-action=ignore 'pypdfium2==5.15.2'   # PDF pages and text (not in Fedora); into /usr/local
 # The Library is outside the kid home (root never writes there). ~/Library is a link to it. An old ~/Library folder goes.
@@ -182,6 +195,7 @@ python3 "$(dirname "$0")/../library/build_library.py" || echo "WARNING: build_li
 rm -rf /opt/art-kit/app && mkdir -p /opt/art-kit && cp -r "$(dirname "$0")/../app" /opt/art-kit/app
 
 # 13. Offline 3D apps. Keep network and file access limited for the kid.
+step 13 "Sweet Home 3D and Blender"
 dnf install -y flatpak
 flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 flatpak install -y --noninteractive flathub com.sweethome3d.Sweethome3d org.blender.Blender
@@ -199,6 +213,7 @@ BV=$(LC_ALL=C flatpak info org.blender.Blender | awk '$1 == "Version:" { split($
   "import bpy; p = bpy.context.preferences; p.view.show_splash = False; p.inputs.use_mouse_emulate_3_button = True; bpy.ops.wm.save_userpref()")
 
 # 14. Dock at the bottom edge: Krita, Sweet Home 3D, Blender, Library, battery, backup state.
+step 14 "Kiosk dock"
 #     The window rules need gnome-kiosk 51 or newer (Fedora 45+). MONITOR = the screen name, for example eDP-1.
 install -D -m 755 "$(dirname "$0")/dock/kiosk-dock.py" /opt/art-kit/dock/kiosk-dock.py
 install -D -m 755 "$(dirname "$0")/dock/krita-open" /opt/art-kit/dock/krita-open
@@ -207,21 +222,23 @@ mkdir -p /usr/local/share/gnome-kiosk
 sed "s/MONITOR/$MON/" "$(dirname "$0")/dock/window-config.ini" > /usr/local/share/gnome-kiosk/window-config.ini
 
 # 15. Daily page for the family at 21:00. The backup (60-backup.sh) needs the Tresorit installer: manual step i.
+step 15 "Daily summary job"
 sh "$(dirname "$0")/70-daily.sh"
 
 echo "Done. Manual steps left: see the comment block at the end of this file."
 
-# MANUAL STEPS (do these yourself):
+# MANUAL STEPS (do a-d BEFORE you reboot, because reboot locks out local login):
 # a. Root password: long, only you know it.  ->  passwd root
 # b. GRUB password (blocks boot-entry edits; normal boot needs no password):  grub2-setpassword
 #    Keep Fedora's hidden menu. Hold Shift or Esc at boot to pick the old kernel for rollback.
-# c. Secure Boot: reboot, enroll the linux-surface MOK key (password: surface), then turn Secure Boot on.
-# d. UEFI: set a password, turn off boot from USB (a USB system has no kiosk and no firewall).
-# e. Tailscale:  tailscale up --ssh   (open the printed link, sign in, then turn off key expiry
-#    for this device in the Tailscale admin console).
-# f. T3 Code:  sudo -iu $ADMIN t3 up   (open the printed sign-in link). Then add this machine in
+# c. Tailscale:  tailscale up --ssh   (open the printed link, sign in, turn off key expiry
+#    for this device in the Tailscale admin console, and test ssh $ADMIN@$HOST true).
+# d. T3 Code:  sudo -iu $ADMIN t3 up   (open the printed sign-in link). Then add this machine in
 #    T3 Code on your computer: Settings -> Environments -> Add environment -> SSH -> $ADMIN@$HOST.
 #    Install and sign in to an agent for $ADMIN if you want agents to run here (e.g. claude auth login).
+# e. Reboot (Surface only: at the blue MokManager screen, Enroll MOK -> Continue -> Yes, password: surface,
+#    then turn Secure Boot back on in UEFI).
+# f. UEFI: set a password, turn off boot from USB (a USB system has no kiosk and no firewall).
 # g. Wi-Fi: nmcli device wifi connect "<SSID>" password "<password>"
 # h. Test: pen pressure in Krita, Ctrl+Alt+F2 (must do nothing), quit Krita (must restart), Scripts menu (must be empty),
 #    screen rotation, low-battery action,

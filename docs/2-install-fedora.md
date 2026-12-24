@@ -86,7 +86,7 @@ Use the same name for `$ADMIN` that you set in `kit.conf` later.
 
 | Device | Secure Boot during install | After install |
 |---|---|---|
-| Surface | Off | Turn on after the MOK step in [3-run-the-kit.md](3-run-the-kit.md), section 5, step c. |
+| Surface | Off | Turn on after the MOK step in [3-run-the-kit.md](3-run-the-kit.md), section 5, step e. |
 | Other | Leave on or off. Both work. | Nothing to do. |
 
 Surface MOK note: the blue **MokManager** screen appears after the first reboot that follows `install.sh`. Choose **Enroll MOK**, then **Continue**, then **Yes**. Type the password `surface` (QWERTY layout).
