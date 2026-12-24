@@ -3,12 +3,30 @@
 # Admin access for the setup adult: Tailscale + T3 Code. Settings: kit.conf. Run as root after the first boot. Reboot when done.
 set -e
 
+[ "$(id -u)" -eq 0 ] || { echo "ERROR: run with sudo: sudo sh kiosk/install.sh" >&2; exit 1; }
 . "$(dirname "$0")/../kit.conf"   # KID, ADMIN, HOST, SURFACE
+for v in KID ADMIN HOST SURFACE; do
+  eval "val=\${$v:-}"
+  [ -n "$val" ] || { echo "ERROR: $v is empty in kit.conf." >&2; exit 1; }
+done
+case "$SURFACE" in yes|no) ;; *) echo "ERROR: SURFACE in kit.conf must be yes or no (got '$SURFACE')." >&2; exit 1 ;; esac
+for u in "$KID" "$ADMIN"; do
+  case "$u" in root) echo "ERROR: KID and ADMIN in kit.conf cannot be root." >&2; exit 1 ;; esac
+  printf '%s' "$u" | grep -Eq '^[a-z_][a-z0-9_-]*$' || { echo "ERROR: invalid username '$u' in kit.conf (use lowercase letters, digits, - or _)." >&2; exit 1; }
+done
 [ "$KID" != "$ADMIN" ] || { echo "ERROR: KID and ADMIN in kit.conf must be different." >&2; exit 1; }
 if [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != "$ADMIN" ]; then
-  echo "ERROR: kit.conf has ADMIN=$ADMIN, but you ran sudo as $SUDO_USER. Set ADMIN=$SUDO_USER in kit.conf first." >&2
+  echo "ERROR: kit.conf has ADMIN=$ADMIN, but you ran sudo as $SUDO_USER. Set ADMIN=$SUDO_USER (and a different KID) in kit.conf." >&2
   exit 1
 fi
+if [ "$SURFACE" = no ] && grep -qi surface /sys/devices/virtual/dmi/id/product_name 2>/dev/null; then
+  echo "ERROR: this looks like a Microsoft Surface, but SURFACE=no in kit.conf. Set SURFACE=yes." >&2
+  exit 1
+fi
+curl -fsSI --max-time 10 https://fedoraproject.org >/dev/null 2>&1 || {
+  echo 'ERROR: no internet. Connect Wi-Fi first: sudo nmcli device wifi connect "<SSID>" password "<password>"' >&2
+  exit 1
+}
 step() { printf '\n==> [%s/15] %s\n' "$1" "$2"; }
 
 # 1. linux-surface kernel (Surface devices only): pen (iptsd), touch, Wi-Fi fixes.
@@ -42,13 +60,12 @@ if ! grep -q "$SW" /etc/fstab; then
     echo '/var/swapfile none swap defaults,pri=10 0 0' >> /etc/fstab
   else rm -f /var/swapfile; echo "WARNING: the swap file did not start. Only zram swap is on." >&2; fi
 fi
-systemctl set-default graphical.target
-systemctl enable gdm
 hostnamectl set-hostname "$HOST"
 
 # 3. Kid user: no sudo, GDM autologin into the Krita kiosk session.
-step 3 "Kid account (autologin; password locked on purpose)"
+step 3 "Kid account (autologin; no sudo, password locked)"
 id "$KID" >/dev/null 2>&1 || useradd -m "$KID"
+gpasswd -d "$KID" wheel >/dev/null 2>&1 || true
 passwd -l "$KID"
 runuser -u "$KID" -- mkdir -p /home/$KID/Art/Drawing   # as the kid: root never writes through a path in her home
 cat > /etc/gdm/custom.conf <<EOF
@@ -119,8 +136,8 @@ Restart=always
 RestartSec=1
 EOF
 
-# 5. No VT switching, no SysRq, no extra consoles.
-step 5 "Lock down TTYs and shortcuts"
+# 5. Kiosk desktop keybinding locks (TTY/USB/autologin lockdown is applied last in step 15).
+step 5 "Kiosk shortcut locks"
 mkdir -p /etc/dconf/db/local.d/locks
 : > /etc/dconf/db/local.d/00-kiosk
 : > /etc/dconf/db/local.d/locks/00-kiosk
@@ -140,16 +157,9 @@ echo "/org/gnome/mutter/overlay-key" >> /etc/dconf/db/local.d/locks/00-kiosk
 mkdir -p /etc/dconf/profile
 grep -q '^system-db:local' /etc/dconf/profile/user 2>/dev/null || printf 'user-db:user\nsystem-db:local\n' > /etc/dconf/profile/user
 dconf update
-echo 'kernel.sysrq = 0' > /etc/sysctl.d/90-kiosk.conf
-mkdir -p /etc/systemd/logind.conf.d
-printf '[Login]\nNAutoVTs=0\nReserveVT=0\n' > /etc/systemd/logind.conf.d/kiosk.conf
 
-# 6. Block USB storage (no outside files or plugins).
-step 6 "Block USB storage"
-printf 'install usb-storage /bin/false\ninstall uas /bin/false\n' > /etc/modprobe.d/kiosk-usb.conf
-
-# 7. Remove Krita's Python support (Scripter = shell escape). _netsharedpath keeps it out after upgrades.
-step 7 "Remove Krita Python plugin"
+# 6. Remove Krita's Python support (Scripter = shell escape). _netsharedpath keeps it out after upgrades.
+step 6 "Remove Krita Python plugin"
 PY_SO=$(rpm -qla 'krita*' | grep -E 'kritapykrita\.so$' | paste -sd:)
 [ -n "$PY_SO" ] || { echo "ERROR: kritapykrita.so not found; check Krita's Python plugin by hand." >&2; exit 1; }
 echo "%_netsharedpath $PY_SO" > /etc/rpm/macros.kiosk
@@ -157,8 +167,8 @@ echo "$PY_SO" | tr : '\n' | xargs rm -f
 # Krita defaults for 2 GB RAM (the kid's own kritarc can change them): smaller new image, autosave every 5 min.
 printf 'imageWidthDef=1920\nimageHeightDef=1200\nimageResolutionDef=150\nundoStackLimit=30\nAutoSaveInterval=300\n' > /etc/xdg/kritarc
 
-# 8. No network for the kid user. Root, Tailscale, and the admin keep network.
-step 8 "Block network for kid account"
+# 7. No network for the kid user. Root, Tailscale, and the admin keep network.
+step 7 "Block network for kid account"
 cat > /etc/nftables/kiosk.nft <<EOF
 table inet kiosk {
   chain output {
@@ -170,18 +180,17 @@ EOF
 grep -q kiosk.nft /etc/sysconfig/nftables.conf || echo 'include "/etc/nftables/kiosk.nft"' >> /etc/sysconfig/nftables.conf
 systemctl enable nftables
 
-# 9. Admin user $ADMIN (sudo). No password login; access only over Tailscale SSH.
-step 9 "Admin account (password locked; Tailscale SSH + passwordless sudo)"
+# 8. Admin passwordless sudo (password stays unlocked until step 15 succeeds).
+step 8 "Admin passwordless sudo"
 id "$ADMIN" >/dev/null 2>&1 || useradd -m -G wheel "$ADMIN"
 printf '%s ALL=(ALL) NOPASSWD: ALL\n' "$ADMIN" > /etc/sudoers.d/90-artkit-admin.tmp
 chmod 440 /etc/sudoers.d/90-artkit-admin.tmp
 ! command -v visudo >/dev/null 2>&1 || visudo -cf /etc/sudoers.d/90-artkit-admin.tmp
 mv -f /etc/sudoers.d/90-artkit-admin.tmp /etc/sudoers.d/90-artkit-admin
-runuser -u "$ADMIN" -- sudo -n true || { echo "ERROR: passwordless sudo failed for $ADMIN; keeping password." >&2; exit 1; }
-passwd -l "$ADMIN"
+runuser -u "$ADMIN" -- sudo -n true || { echo "ERROR: passwordless sudo failed for $ADMIN." >&2; exit 1; }
 
-# 10. Tailscale (remote access) and automatic updates (night reboot: see kiosk-maintenance-plan.md).
-step 10 "Tailscale and automatic updates"
+# 9. Tailscale (remote access) and automatic updates (night reboot: see kiosk-maintenance-plan.md).
+step 9 "Tailscale and automatic updates"
 dnf config-manager addrepo --overwrite --from-repofile=https://pkgs.tailscale.com/stable/fedora/tailscale.repo
 dnf install -y tailscale dnf5-plugin-automatic
 systemctl enable --now tailscaled
@@ -189,12 +198,12 @@ mkdir -p /etc/dnf
 printf '[commands]\napply_updates = yes\nreboot = never\n' > /etc/dnf/automatic.conf
 systemctl enable dnf5-automatic.timer
 
-# 11. T3 Code for the admin user (never as root).
-step 11 "T3 Code"
+# 10. T3 Code for the admin user (never as root).
+step 10 "T3 Code"
 su - "$ADMIN" -c 'curl -fsSL https://t3.codes/install.sh | sh'
 
-# 12. Library (read-only for the kid) and the Library app. build_library.py lists the sources and makes the search index.
-step 12 "Library (~3 GB download and page render)"
+# 11. Library (read-only for the kid) and the Library app. build_library.py lists the sources and makes the search index.
+step 11 "Library (~3 GB download and page render)"
 dnf install -y python3-gobject gtk4 webkitgtk6.0 python3-markdown python3-pillow python3-pip urw-base35-fonts xdotool xprop wmctrl
 python3 -m pip install --root-user-action=ignore 'pypdfium2==5.15.2'   # PDF pages and text (not in Fedora); into /usr/local
 # The Library is outside the kid home (root never writes there). ~/Library is a link to it. An old ~/Library folder goes.
@@ -207,8 +216,8 @@ python3 "$(dirname "$0")/../library/build_library.py" || {
 }
 rm -rf /opt/art-kit/app && mkdir -p /opt/art-kit && cp -r "$(dirname "$0")/../app" /opt/art-kit/app
 
-# 13. Offline 3D apps. Keep network and file access limited for the kid.
-step 13 "Sweet Home 3D and Blender"
+# 12. Offline 3D apps. Keep network and file access limited for the kid.
+step 12 "Sweet Home 3D and Blender"
 dnf install -y flatpak
 flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 flatpak install -y --noninteractive flathub com.sweethome3d.Sweethome3d org.blender.Blender
@@ -225,20 +234,40 @@ BV=$(LC_ALL=C flatpak info org.blender.Blender | awk '$1 == "Version:" { split($
 (cd / && runuser -u "$KID" -- flatpak run org.blender.Blender -b --factory-startup --python-expr \
   "import bpy; p = bpy.context.preferences; p.view.show_splash = False; p.inputs.use_mouse_emulate_3_button = True; bpy.ops.wm.save_userpref()")
 
-# 14. Dock at the bottom edge: Krita, Sweet Home 3D, Blender, Library, battery, backup state.
-step 14 "Kiosk dock"
+# 13. Dock at the bottom edge: Krita, Sweet Home 3D, Blender, Library, battery, backup state.
+step 13 "Kiosk dock"
 #     The window rules need gnome-kiosk 51 or newer (Fedora 45+). MONITOR = the screen name, for example eDP-1.
 install -D -m 755 "$(dirname "$0")/dock/kiosk-dock.py" /opt/art-kit/dock/kiosk-dock.py
 install -D -m 755 "$(dirname "$0")/dock/krita-open" /opt/art-kit/dock/krita-open
-MON=$(grep -l '^connected' /sys/class/drm/card*-*/status | head -n 1 | cut -d/ -f5 | cut -d- -f2-)
+MON=$(grep -l '^connected' /sys/class/drm/card*-*/status 2>/dev/null | head -n 1 | cut -d/ -f5 | cut -d- -f2- || true)
+[ -n "$MON" ] || MON=eDP-1
 mkdir -p /usr/local/share/gnome-kiosk
 sed "s/MONITOR/$MON/" "$(dirname "$0")/dock/window-config.ini" > /usr/local/share/gnome-kiosk/window-config.ini
 
-# 15. Daily page for the family at 21:00. The backup (60-backup.sh) needs the Tresorit installer: manual step i.
-step 15 "Daily summary job"
+# 14. Daily page for the family at 21:00. The backup (60-backup.sh) needs the Tresorit installer: manual step i.
+step 14 "Daily summary job"
 sh "$(dirname "$0")/70-daily.sh"
 
-echo "Done. Manual steps left: see the comment block at the end of this file."
+# 15. Final lockdown (applied last so an interrupted install still boots to a normal text login as $ADMIN).
+step 15 "Final lockdown (kiosk autologin, disable TTYs/USB, lock $ADMIN password)"
+echo 'kernel.sysrq = 0' > /etc/sysctl.d/90-kiosk.conf
+mkdir -p /etc/systemd/logind.conf.d
+printf '[Login]\nNAutoVTs=0\nReserveVT=0\n' > /etc/systemd/logind.conf.d/kiosk.conf
+printf 'install usb-storage /bin/false\ninstall uas /bin/false\n' > /etc/modprobe.d/kiosk-usb.conf
+systemctl set-default graphical.target
+systemctl enable gdm
+runuser -u "$ADMIN" -- sudo -n true || { echo "ERROR: passwordless sudo failed for $ADMIN; keeping password." >&2; exit 1; }
+passwd -l "$ADMIN"
+
+cat <<EOF
+
+Done. Run these commands BEFORE you reboot (reboot enters the locked kiosk):
+  1. sudo passwd root
+  2. sudo grub2-setpassword
+  3. sudo tailscale up --ssh    (open link, disable key expiry, test: ssh $ADMIN@$HOST true)
+  4. sudo -iu $ADMIN t3 up
+  5. sudo reboot                (Surface: Enroll MOK -> Continue -> Yes -> password: surface)
+EOF
 
 # MANUAL STEPS (do a-d BEFORE you reboot, because reboot locks out local login):
 # a. Root password: long, only you know it.  ->  passwd root

@@ -58,8 +58,8 @@ ssh $ADMIN@$HOST true
 | Rule | Why |
 |---|---|
 | Only `$ADMIN` can use Tailscale SSH. | The kid's account cannot connect. |
-| `$ADMIN` has no password login. | `install.sh` locks the password (step 9). Only Tailscale can connect. |
-| The kid's account has no network. | `install.sh` blocks it with nftables (step 8). |
+| `$ADMIN` has no password login. | `install.sh` locks the password at the end (step 15). Only Tailscale can connect. |
+| The kid's account has no network. | `install.sh` blocks it with nftables (step 7). |
 | The kid's account has no `sudo`. | The kid cannot change system files. |
 | Keep key expiry off for this device only. | Access stops when the key expires. |
 | Remove a lost device in Tailscale. | Open **Machines**, then select the device, then **Remove**. |
