@@ -468,9 +468,13 @@ def main():
                 last[0] = key
                 print(line, flush=True)
 
-    todo = build(lib, os.environ.get('CACHE', '/var/cache/art-kit'), dry=dry,
-                 only=os.environ.get('ONLY', '.'), blender_src=os.environ.get('BLENDER_SRC', '/tmp/books/blender-manual'),
-                 check=not dry, progress=None if dry else show)
+    try:
+        todo = build(lib, os.environ.get('CACHE', '/var/cache/art-kit'), dry=dry,
+                     only=os.environ.get('ONLY', '.'), blender_src=os.environ.get('BLENDER_SRC', '/tmp/books/blender-manual'),
+                     check=not dry, progress=None if dry else show)
+    except KeyboardInterrupt:
+        print('\nStopped. Run again to resume.' if tty else 'Stopped. Run again to resume.', file=sys.stderr)
+        sys.exit(130)
     if tty and not dry:
         print()
     if not dry:
