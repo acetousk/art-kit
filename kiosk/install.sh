@@ -86,9 +86,9 @@ fi
 systemctl restart 'iptsd@*' 2>/dev/null || true
 fi
 
-# 2. Wayland window manager (labwc + gtk4-layer-shell) + Krita. Real titlebars/Close/Resize, locked-down keys.
-step 2 "Window manager (labwc), Krita, and swap"
-dnf install -y --setopt=install_weak_deps=False labwc gtk4-layer-shell wlr-randr gdm \
+# 2. GNOME Kiosk (Wayland) + Krita. No desktop. Wi-Fi for updates and admin.
+step 2 "GNOME Kiosk, Krita, and swap"
+dnf install -y --setopt=install_weak_deps=False gnome-kiosk gdm gnome-session \
   xorg-x11-server-Xwayland iio-sensor-proxy krita NetworkManager-wifi linux-firmware nftables
 # Build the MIME cache: without it GTK cannot load icons, and Krita's file dialog aborts (Ctrl+S crash).
 update-mime-database /usr/share/mime
@@ -124,23 +124,32 @@ EOF
 mkdir -p /var/lib/AccountsService/users
 printf '[User]\nSession=krita-kiosk\nSystemAccount=false\n' > /var/lib/AccountsService/users/$KID
 
-# 4. Session = labwc (real stacking Wayland WM with locked-down keys) + Krita, Library, and dock.
-step 4 "Kiosk session files (labwc)"
-install -D -m 644 "$(dirname "$0")/labwc/rc.xml" /opt/art-kit/labwc/rc.xml
-install -D -m 755 "$(dirname "$0")/labwc/autostart" /opt/art-kit/labwc/autostart
-install -D -m 755 "$(dirname "$0")/labwc/session" /opt/art-kit/labwc/session
-install -D -m 644 "$(dirname "$0")/labwc/themerc" /usr/share/themes/ArtKit/openbox-3/themerc
+# 4. Session = GNOME Kiosk + Krita, the dock, and the Library app. Root-owned files; the kid cannot edit them.
+step 4 "Kiosk session files"
 cat > /usr/share/wayland-sessions/krita-kiosk.desktop <<'EOF'
 [Desktop Entry]
-Name=Art Kit
-Exec=/opt/art-kit/labwc/session
-TryExec=/usr/bin/labwc
+Name=Krita Kiosk
+Exec=gnome-session --session krita-kiosk
+TryExec=gnome-session
 Type=Application
-DesktopNames=labwc;wlroots;
+DesktopNames=GNOME-Kiosk;GNOME;
+X-GDM-SessionRegisters=false
+EOF
+printf '[GNOME Session]\nName=Krita Kiosk\n' > /usr/share/gnome-session/sessions/krita-kiosk.session
+mkdir -p /etc/systemd/user/gnome-session@krita-kiosk.target.d
+cat > /etc/systemd/user/gnome-session@krita-kiosk.target.d/session.conf <<'EOF'
+[Unit]
+Requires=org.gnome.Kiosk.target
+Wants=art-dock.service
+Wants=org.gnome.SettingsDaemon.A11ySettings.target
+Wants=org.gnome.SettingsDaemon.MediaKeys.target
+Wants=org.gnome.SettingsDaemon.Power.target
 EOF
 cat > /etc/systemd/user/krita-kiosk.service <<'EOF'
 [Unit]
-Description=Krita (Art Kit)
+Description=Krita (kiosk)
+BindsTo=gnome-session.target
+After=gnome-session.target
 
 [Service]
 Environment=QT_QPA_PLATFORM=xcb
@@ -150,7 +159,9 @@ RestartSec=1
 EOF
 cat > /etc/systemd/user/art-library.service <<'EOF'
 [Unit]
-Description=Library app (Art Kit)
+Description=Library app (kiosk)
+BindsTo=gnome-session.target
+After=gnome-session.target
 
 [Service]
 Environment=GDK_BACKEND=x11
@@ -160,7 +171,9 @@ RestartSec=1
 EOF
 cat > /etc/systemd/user/art-dock.service <<'EOF'
 [Unit]
-Description=Dock (Art Kit)
+Description=Dock (kiosk)
+BindsTo=gnome-session.target
+After=gnome-session.target
 
 [Service]
 ExecStart=/usr/bin/python3 /opt/art-kit/dock/kiosk-dock.py

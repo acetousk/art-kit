@@ -31,8 +31,8 @@ except (ValueError, ImportError):
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import telemetry
 
-HEIGHT = 76  # logical pixels; matches exclusive zone under labwc and window-config.ini
-TITLE_H = 62  # labwc server-side titlebar height (40px buttons + 2x10px padding + border)
+HEIGHT = 80  # logical pixels; matches set-height in window-config.ini
+TITLE_H = 62  # fallback titlebar height when run under a stacking WM
 STATE = '/run/art-kit/backup-state'
 # Label, systemd user unit, X11 window class (regex for xdotool), start command (None = unit file), min free RAM MB.
 APPS = [
@@ -59,7 +59,7 @@ window, .dock { background: #1e1e20; border-top: 1px solid #2e2e34; }
 .dock button.opening { color: #ffffff; animation: pulse 0.7s ease-in-out infinite alternate; }
 .dock button.menu-btn { min-width: 112px; background: #2f3542; color: #ffffff; }
 .dock label.status { color: #9a9aa4; font-size: 16px; font-weight: 600; margin: 0 8px; }
-.kiosk-dialog { background: #202024; color: #f0f0f4; padding: 20px 24px 24px 24px; }
+.kiosk-dialog { background: #202024; color: #f0f0f4; padding: 20px 24px 96px 24px; }
 .kiosk-dialog label.heading { font-size: 24px; font-weight: 700; color: #ffffff; }
 .kiosk-dialog label.section { font-size: 15px; font-weight: 700; color: #d9a441; margin-top: 6px; }
 .kiosk-dialog label.muted { font-size: 16px; color: #b4b4bc; }
@@ -146,7 +146,10 @@ def xdo(*args):
 def is_dialog(win):
     out = subprocess.run(['xprop', '-id', win, 'WM_TRANSIENT_FOR', '_NET_WM_WINDOW_TYPE'],
                          capture_output=True, text=True).stdout
-    return 'window id' in out or '_NET_WM_WINDOW_TYPE_DIALOG' in out
+    return ('window id' in out
+            or '_NET_WM_WINDOW_TYPE_DIALOG' in out
+            or '_NET_WM_WINDOW_TYPE_UTILITY' in out
+            or '_NET_WM_WINDOW_TYPE_SPLASH' in out)
 
 
 def geom(win):
@@ -199,7 +202,7 @@ def split_rects():
 
 
 def clamp_dialog(win):
-    """Keep modal/tool dialogs completely above the dock (fallback when not using labwc)."""
+    """Keep modal/tool dialogs (Create New, Save, Recover, Preferences) centered and completely above the dock."""
     try:
         sw, sh = map(int, xdo('getdisplaygeometry'))
     except ValueError:
@@ -208,13 +211,13 @@ def clamp_dialog(win):
     if not g:
         return
     x, y, w, h = g
-    usable_h = sh - dock_px(sh) - 16
-    usable_w = sw - 32
+    usable_h = sh - dock_px(sh) - 48
+    usable_w = sw - 64
     new_w = min(w, usable_w)
     new_h = min(h, usable_h)
-    new_x = max(16, min(x, sw - new_w - 16))
-    new_y = max(16, min(y, usable_h - new_h))
-    if (new_x, new_y, new_w, new_h) != (x, y, w, h):
+    new_x = max(32, min(x, sw - new_w - 32))
+    new_y = max(24, min(y, usable_h - new_h + 24))
+    if abs(new_x - x) > 2 or abs(new_y - y) > 2 or abs(new_w - w) > 2 or abs(new_h - h) > 2:
         xdo('windowstate', '--remove', 'FULLSCREEN', win)
         xdo('windowstate', '--remove', 'MAXIMIZED_VERT', win)
         xdo('windowstate', '--remove', 'MAXIMIZED_HORZ', win)
@@ -248,12 +251,24 @@ def rect_for(wmclass):
     return left if wmclass == LIB_APP[2] else right
 
 
+def split_app_windows(wins):
+    """Partition an app's windows into (mains, dialogs). Secondary windows are treated as dialogs."""
+    if not wins:
+        return [], []
+    mains, dlgs = [], []
+    for i, w in enumerate(wins):
+        if is_dialog(w) or (i > 0 and mains):
+            dlgs.append(w)
+        else:
+            mains.append(w)
+    return mains, dlgs
+
+
 def raise_app(wmclass, maximize_new=False):
     wins = windows(wmclass)
     if not wins:
         return None
-    mains = [w for w in wins if not is_dialog(w)]
-    dlgs = [w for w in wins if is_dialog(w)]
+    mains, dlgs = split_app_windows(wins)
     rect = rect_for(wmclass)
     for w in mains:
         if rect is not None:
@@ -477,16 +492,17 @@ def mark(buttons):
         label, unit, wmclass = app[:3]
         if not is_labwc():
             if split_on[0] and (wmclass == LIB_APP[2] or wmclass == current_art[0][2]):
-                for w in windows(wmclass):
-                    if is_dialog(w):
-                        clamp_dialog(w)
-                    else:
-                        fit(w, rect_for(wmclass))
+                mains, dlgs = split_app_windows(windows(wmclass))
+                for w in mains:
+                    fit(w, rect_for(wmclass))
+                for w in dlgs:
+                    clamp_dialog(w)
             elif active and re.search(wmclass, front):
-                if is_dialog(active):
-                    clamp_dialog(active)
-                else:
-                    fit(active)
+                mains, dlgs = split_app_windows(windows(wmclass))
+                for w in mains:
+                    fit(w)
+                for w in dlgs:
+                    clamp_dialog(w)
         on = subprocess.run(['systemctl', '--user', '-q', 'is-active', unit]).returncode == 0
         (b.add_css_class if on else b.remove_css_class)('running')
         is_front = on and (re.search(wmclass, front) or (split_on[0] and wmclass in (LIB_APP[2], current_art[0][2])))
@@ -653,7 +669,7 @@ def _fmt_size(n):
 # ---------- Floating Tool Dialogs (run under org.artkit.Dialog) ----------
 
 def _dialog_win(app, title, w=680, h=580):
-    win = Gtk.Window(application=app, title=title, decorated=True)
+    win = Gtk.Window(application=app, title=title, decorated=is_labwc())
     win.set_default_size(w, h)
     return win
 

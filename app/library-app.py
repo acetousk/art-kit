@@ -124,9 +124,7 @@ def on_activate(app, lib):
     except Exception:
         pass
 
-    win = Gtk.ApplicationWindow(application=app, title='Library', decorated=True)
-    win.set_default_size(1200, 780)
-    win.maximize()
+    win = Gtk.ApplicationWindow(application=app, title='Library', decorated=False)
     win.set_child(view)
     win.present()
 

@@ -176,7 +176,11 @@ IFS= read -r PW
 printf '%s\n' "$PW" | runuser -u "$ADMIN" -- "$CLI" login --email "$TRESORIT_EMAIL" --password-on-stdin ${TOTP:+--totp "$TOTP"}
 unset PW
 
-# 7. Start sync. Tresorit remembers it after restart (CLI doc). Make both tresors in the web app first (docs/5).
+# 7. Start sync. Create Backup and From Family tresors automatically if they do not exist yet.
+runuser -u "$ADMIN" -- "$CLI" tresors -p | awk -F '\t' '$1 == "Backup"' | grep -q . || \
+  runuser -u "$ADMIN" -- "$CLI" create-tresor --tresor Backup
+runuser -u "$ADMIN" -- "$CLI" tresors -p | awk -F '\t' '$1 == "From Family"' | grep -q . || \
+  runuser -u "$ADMIN" -- "$CLI" create-tresor --tresor "From Family"
 runuser -u "$ADMIN" -- "$CLI" sync --start Backup --path "/home/$KID"
 runuser -u "$ADMIN" -- "$CLI" sync --start "From Family" --path "/home/$ADMIN/From Family"
 

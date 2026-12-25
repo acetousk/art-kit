@@ -28,7 +28,7 @@ check 'Sweet Home 3D Java options' sh -c "flatpak override --show com.sweethome3
 BV=$(LC_ALL=C flatpak info org.blender.Blender | awk '$1 == "Version:" { split($2, v, "."); print v[1] "." v[2] }')
 check 'Blender preferences (no Quick Setup)' test -f "/home/$KID/.var/app/org.blender.Blender/config/blender/$BV/config/userpref.blend"
 check 'zram and disk swap' sh -c "swapon --show=NAME --noheadings | grep -q zram && swapon --show=NAME --noheadings | grep -q /var/swapfile"
-check 'Window manager config installed (labwc)' sh -c "test -f /opt/art-kit/labwc/rc.xml && test -x /opt/art-kit/labwc/session && test -f /usr/share/themes/ArtKit/openbox-3/themerc"
+check 'Dock window rules' grep -q '^match-class=org.artkit.Dock$' /usr/local/share/gnome-kiosk/window-config.ini
 UID_K=$(id -u "$KID")
 kid_ctl() { runuser -u "$KID" -- env XDG_RUNTIME_DIR="/run/user/$UID_K" systemctl --user "$@"; }
 check 'Dock running' kid_ctl -q is-active art-dock.service
