@@ -56,22 +56,28 @@ Normal messages during the run:
 - **`Locking password for user ...`**: expected. The kid account auto-logs in with no password. `$ADMIN` uses Tailscale SSH with passwordless `sudo`.
 - **Surface MOK message**: expected. `surface-secureboot` queues a signing key for **MokManager** on the next reboot (explained below).
 
-**You should see:** `Done. Run these commands BEFORE you reboot` followed by the numbered commands.
+**You should see:** `Done. Run this BEFORE you reboot` followed by `sudo sh kiosk/finish.sh`.
 
 If the script stops (or you press **Ctrl+C**), run `sudo sh kiosk/install.sh` again. It skips finished steps and resumes downloads.
 
 To undo the kiosk lockdown at any time, run `sudo sh kiosk/uninstall.sh` (keeps `/home/$KID/Art`, Tailscale, and the cached Library; add `--purge-library` to delete the Library cache too). Safe to run more than once.
 
-## 5. Manual steps
+## 5. Manual steps (or run `kiosk/finish.sh`)
 
-Do steps **a** through **d** before you reboot. After reboot, the device auto-logs in to the kiosk with no local terminal, so Tailscale SSH is your way back in.
+Run the guided helper **before you reboot** (it walks you through steps **a**–**d**, skips anything already done, and signs in headlessly with links/codes):
+
+```sh
+sudo sh kiosk/finish.sh
+```
+
+Or run the steps by hand below. Do steps **a** through **d** before you reboot. After reboot, the device auto-logs in to the kiosk with no local terminal, so Tailscale SSH is your way back in.
 
 | Step | What to do | Command | You should see |
 |---|---|---|---|
 | **a** | Set the root password. Use a long password. Only you know it. | `sudo passwd root` | `all authentication tokens updated successfully` |
 | **b** | Set the GRUB password. It blocks boot-menu edits. A normal boot needs no password. | `sudo grub2-setpassword` | A prompt for the password, twice |
 | **c** | Connect Tailscale. Open the link. Sign in. Then in the Tailscale admin console, turn off key expiry for this device, and check `ssh $ADMIN@$HOST true` from your computer. | `sudo tailscale up --ssh` | A sign-in link |
-| **d** | Start T3 Code for `$ADMIN`. Open the link. On your computer, add the device in T3 Code: **Settings**, **Environments**, **Add environment**, **SSH**, `$ADMIN@$HOST`. Sign in to any agent CLIs you want (`claude auth login`, `agy`, `codex login`). | `sudo -iu $ADMIN t3 up` | A sign-in link |
+| **d** | Sign in to agents (`claude auth login`, `agy login --no-browser`, `codex login --device-auth`) and start T3 Code for `$ADMIN`. On your computer, add the device in T3 Code: **Settings**, **Environments**, **Add environment**, **SSH**, `$ADMIN@$HOST`. | `sudo -iu $ADMIN t3 up --headless` | A sign-in link |
 | **e** | **Surface only.** Restart. On the blue **MokManager** screen: **Enroll MOK**, **Continue**, **Yes**, type `surface`, then restart. Then turn Secure Boot back on in UEFI (hold **Volume Up** + **Power** → **Security** → **Secure Boot** → **Microsoft & 3rd-party CA**). Other devices: restart only. | `sudo reboot` | The kiosk starts after restart |
 | **f** | Restart into UEFI (Surface: hold **Volume Up** and press **Power**). Set a UEFI password. Turn off boot from USB. Keep the password with the root password. A USB system has no kiosk and no firewall. Disk encryption is off (`docs/2`): if the device can be stolen, think about it, but then each start needs a password. | `sudo reboot` | UEFI asks for the password |
 | **g** | Connect Wi-Fi. Use this only if Wi-Fi is down. Replace `<SSID>` and `<password>`. Keep the quotes. | `sudo nmcli device wifi connect "<SSID>" password "<password>"` | `successfully activated` |

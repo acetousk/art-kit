@@ -278,12 +278,8 @@ case "$(passwd -S "$ADMIN" 2>/dev/null | awk '{print $2}')" in L|LK) ;; *) passw
 
 cat <<EOF
 
-Done. Run these commands BEFORE you reboot (reboot enters the locked kiosk):
-  1. sudo passwd root
-  2. sudo grub2-setpassword
-  3. sudo tailscale up --ssh    (open link, disable key expiry, test: ssh $ADMIN@$HOST true)
-  4. sudo -iu $ADMIN t3 up      (and sign in to agents you use: claude auth login, agy, codex login)
-  5. sudo reboot                (Surface: Enroll MOK -> Continue -> Yes -> password: surface)
+Done. Run this BEFORE you reboot (walks you through passwords, Tailscale, Claude/Antigravity/Codex logins, and T3 Code):
+  sudo sh kiosk/finish.sh
 EOF
 
 # MANUAL STEPS (do a-d BEFORE you reboot, because reboot locks out local login):
