@@ -307,6 +307,45 @@ class TestProblemReporterFlows(unittest.TestCase):
                                               reports_dir=os.path.join(self.tmp.name, 'reports'))
         self.assertEqual((sent, failed), (0, 0))
 
+    def test_inspiration_catalog_includes_simple_cartoons_and_3d_builds(self):
+        insp = os.path.join(ROOT, 'library', 'inspiration.txt')
+        with open(insp, encoding='utf-8') as fh:
+            rows = [l.rstrip('\n').split('|') for l in fh if l.strip() and not l.startswith('#')]
+        self.assertGreaterEqual(len(rows), 300)
+        folders = {}
+        seen = set()
+        for r in rows:
+            self.assertEqual(len(r), 4)
+            self.assertTrue(r[2].startswith('https://'))
+            key = (r[0], r[1])
+            self.assertNotIn(key, seen)
+            seen.add(key)
+            folders[r[0]] = folders.get(r[0], 0) + 1
+        self.assertGreaterEqual(folders.get('00-3D-Build-Ideas', 0), 30)
+        self.assertGreaterEqual(folders.get('00-Simple-Cartoons', 0), 100)
+
+    def test_library_transparent_png_thumb_and_lucky(self):
+        from PIL import Image
+        sys.path.insert(0, os.path.join(ROOT, 'app'))
+        import library as libmod
+        insp = os.path.join(self.tmp.name, 'Library', 'Inspiration', '00-Simple-Cartoons')
+        os.makedirs(insp, exist_ok=True)
+        pic = os.path.join(insp, 'OpenMoji_Cat_1F431.png')
+        im = Image.new('RGBA', (64, 64), (0, 0, 0, 0))
+        im.putpixel((32, 32), (255, 0, 0, 255))
+        im.save(pic, 'PNG')
+        lib = libmod.Library(self.tmp.name)
+        pick = lib.lucky()
+        self.assertEqual(pick['coll'], '00-Simple-Cartoons')
+        self.assertEqual(pick['file'], 'OpenMoji_Cat_1F431.png')
+        thumb = lib.thumb(pick['rel'])
+        with Image.open(thumb) as tim:
+            # Transparent corner composites onto #efe8d8 cream mat, not black.
+            r, g, b = tim.getpixel((0, 0))
+            self.assertGreater(r, 220)
+            self.assertGreater(g, 215)
+            self.assertGreater(b, 200)
+
 
 if __name__ == '__main__':
     unittest.main()

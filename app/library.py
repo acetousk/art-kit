@@ -144,7 +144,14 @@ class Library:
             with Image.open(src) as im:
                 im.draft('RGB', (400, 400))  # JPEG: decode small, uses less memory
                 im.thumbnail((400, 400))  # shrink first: less memory
-                im = ImageOps.exif_transpose(im).convert('RGB')  # a phone photo: upright
+                im = ImageOps.exif_transpose(im)  # a phone photo: upright
+                if im.mode in ('RGBA', 'LA') or 'transparency' in im.info:
+                    rgba = im.convert('RGBA')
+                    bg = Image.new('RGB', rgba.size, (239, 232, 216))  # match #efe8d8 mat
+                    bg.paste(rgba, mask=rgba.getchannel('A'))
+                    im = bg
+                else:
+                    im = im.convert('RGB')
                 im.save(t + '.tmp', 'JPEG', quality=82)
             os.replace(t + '.tmp', t)
         return t
