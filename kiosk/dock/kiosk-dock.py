@@ -480,8 +480,12 @@ def dock_state_snapshot():
 
 
 def front_class():
-    r = subprocess.run(['xdotool', 'getactivewindow', 'getwindowclassname'], capture_output=True, text=True)
-    return r.stdout.strip().lower()
+    active = (xdo('getactivewindow') or [None])[0]
+    if not active:
+        return ''
+    out = subprocess.run(['xprop', '-id', active, 'WM_CLASS'], capture_output=True, text=True).stdout
+    m = re.findall(r'"([^"]+)"', out)
+    return (m[-1] if m else '').lower()
 
 
 def mark(buttons):

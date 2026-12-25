@@ -386,7 +386,7 @@ cat > /etc/systemd/system/art-kit-reporter.path <<'EOF'
 Description=Watch Art Kit problem report spool
 
 [Path]
-DirectoryNotEmpty=/var/spool/art-kit/reports
+PathChanged=/var/spool/art-kit/reports
 
 [Install]
 WantedBy=multi-user.target
