@@ -38,6 +38,9 @@ def col(r, i):
 
 def get(url, dst, dry=False, tick=None):
     """Download once into dst. Resume a cut download from dst.part. True if dst is there."""
+    if not url or not url.startswith(('http://', 'https://')):
+        print('download failed: invalid url %r' % (url,))
+        return False
     if os.path.isfile(dst) and os.path.getsize(dst):
         return True
     if dry:
