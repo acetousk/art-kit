@@ -31,7 +31,7 @@ except (ValueError, ImportError):
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import telemetry
 
-HEIGHT = 80  # logical pixels; matches set-height in window-config.ini
+HEIGHT = 88  # logical pixels; matches set-height in window-config.ini
 TITLE_H = 62  # fallback titlebar height when run under a stacking WM
 STATE = '/run/art-kit/backup-state'
 # Label, systemd user unit, X11 window class (regex for xdotool), start command (None = unit file), min free RAM MB.
@@ -49,30 +49,30 @@ ART_SUBDIRS = ('Drawing', '3D Home', 'Blender', 'Notes', 'Inspire')
 
 CSS = b"""
 window, .dock { background: #1e1e20; border-top: 1px solid #2e2e34; }
-.dock button { min-height: 58px; min-width: 112px; margin: 9px 4px; padding: 0 16px; font-size: 18px; font-weight: 600;
-               color: #b4b4bc; background: #26262b; border: none; border-radius: 12px; box-shadow: none; }
+.dock button { min-height: 68px; min-width: 120px; margin: 10px 5px; padding: 0 20px; font-size: 20px; font-weight: 600;
+               color: #b4b4bc; background: #26262b; border: none; border-radius: 14px; box-shadow: none; }
 .dock button:active { background: #3e3e46; }
 .dock button.running { color: #f0f0f4; background-image: linear-gradient(#d9a441, #d9a441);
-                       background-size: 30px 4px; background-position: 50% 90%; background-repeat: no-repeat; }
+                       background-size: 36px 5px; background-position: 50% 90%; background-repeat: no-repeat; }
 .dock button.front { color: #ffffff; background-color: #383842; }
 @keyframes pulse { from { opacity: 1; } to { opacity: 0.4; } }
 .dock button.opening { color: #ffffff; animation: pulse 0.7s ease-in-out infinite alternate; }
-.dock button.menu-btn { min-width: 112px; background: #2f3542; color: #ffffff; }
-.dock label.status { color: #9a9aa4; font-size: 16px; font-weight: 600; margin: 0 8px; }
-.kiosk-dialog { background: #202024; color: #f0f0f4; padding: 20px 24px 96px 24px; }
-.kiosk-dialog label.heading { font-size: 24px; font-weight: 700; color: #ffffff; }
-.kiosk-dialog label.section { font-size: 15px; font-weight: 700; color: #d9a441; margin-top: 6px; }
-.kiosk-dialog label.muted { font-size: 16px; color: #b4b4bc; }
-.kiosk-dialog button { min-height: 54px; min-width: 0; margin: 3px; padding: 0 18px; font-size: 18px; font-weight: 600;
-                       color: #f0f0f4; background: #2e2e36; border: none; border-radius: 12px; }
+.dock button.menu-btn { min-width: 124px; background: #2f3542; color: #ffffff; }
+.dock label.status { color: #9a9aa4; font-size: 18px; font-weight: 600; margin: 0 10px; }
+.kiosk-dialog { background: #202024; color: #f0f0f4; padding: 24px 28px 112px 28px; }
+.kiosk-dialog label.heading { font-size: 26px; font-weight: 700; color: #ffffff; }
+.kiosk-dialog label.section { font-size: 16px; font-weight: 700; color: #d9a441; margin-top: 8px; }
+.kiosk-dialog label.muted { font-size: 18px; color: #b4b4bc; }
+.kiosk-dialog button { min-height: 68px; min-width: 0; margin: 6px; padding: 10px 24px; font-size: 21px; font-weight: 600;
+                       color: #f0f0f4; background: #2e2e36; border: none; border-radius: 14px; }
 .kiosk-dialog button:active { background: #444450; }
 .kiosk-dialog button.primary { background: #2f7d6d; color: #ffffff; }
 .kiosk-dialog button.danger { background: #6b2626; color: #ffd4d0; }
 .kiosk-dialog button.chip-on { background: #d9a441; color: #1a1a1c; }
-.kiosk-dialog entry, .kiosk-dialog textview { font-size: 18px; color: #ffffff; background: #141418;
-                                              border: 1px solid #44444e; border-radius: 10px; padding: 10px; }
+.kiosk-dialog entry, .kiosk-dialog textview { min-height: 62px; font-size: 21px; color: #ffffff; background: #141418;
+                                              border: 1px solid #44444e; border-radius: 12px; padding: 12px; }
 """
-NARROW = b".dock button { min-width: 0; padding: 0 10px; font-size: 16px; } .dock label.status { font-size: 14px; margin: 0 4px; }"
+NARROW = b".dock button { min-width: 0; padding: 0 12px; font-size: 17px; } .dock label.status { font-size: 15px; margin: 0 6px; }"
 
 
 def is_labwc():
@@ -177,7 +177,7 @@ def fit(win, rect=None):
     tx, ty, tw, th = rect if rect else (0, 0, sw, sh - dock_px(sh))
     if not is_labwc():
         hints = subprocess.run(['xprop', '-id', win, '_MOTIF_WM_HINTS'], capture_output=True, text=True).stdout
-        if '0x2, 0x0, 0x0' not in hints:
+        if not re.search(r'(?:0x)?2,\s*(?:0x)?0,\s*(?:0x)?0', hints):
             subprocess.run(['xprop', '-id', win, '-f', '_MOTIF_WM_HINTS', '32c', '-set', '_MOTIF_WM_HINTS', '2, 0, 0, 0, 0'])
             x = -10
     if abs(x - tx) > 2 or abs(y - ty) > 2 or abs(w - tw) > 2 or abs(h - th) > 2:
@@ -1251,8 +1251,8 @@ def on_activate(app):
 
 
 def run_dialog_mode(mode, extra=None):
-    """Run Menu, Wi-Fi, Files, Report, or Memory dialog under org.artkit.Dialog."""
-    dapp = Gtk.Application(application_id='org.artkit.Dialog')
+    """Run Menu, Wi-Fi, Files, Report, or Memory dialog under org.artkit.Dialog (NON_UNIQUE avoids Menu->Wi-Fi race)."""
+    dapp = Gtk.Application(application_id='org.artkit.Dialog', flags=Gio.ApplicationFlags.NON_UNIQUE)
 
     def on_dialog_activate(a):
         provider = Gtk.CssProvider()
