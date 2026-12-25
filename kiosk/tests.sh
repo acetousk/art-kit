@@ -36,4 +36,8 @@ check 'App running' sh -c "runuser -u '$KID' -- env XDG_RUNTIME_DIR='/run/user/$
 check 'Library outside the kid home' sh -c "[ \"\$(readlink /home/$KID/Library)\" = /var/lib/art-kit/Library ] && [ \"\$(stat -c %U /var/lib/art-kit/Library)\" = root ]"
 check 'Library read-only for the kid' sh -c "! runuser -u '$KID' -- touch '/home/$KID/Library/.write-test' 2>/dev/null"
 check 'Library readable for the kid' runuser -u "$KID" -- test -r "/home/$KID/Library/CREDITS.md"
+check 'Power and Wi-Fi polkit rules installed' sh -c "test -f /etc/polkit-1/rules.d/90-artkit-power.rules && test -f /etc/polkit-1/rules.d/90-artkit-wifi.rules"
+check 'Telemetry and report spool writable by kid' sh -c "test -d /var/spool/art-kit/reports && runuser -u '$KID' -- test -w /var/spool/art-kit/reports"
+check 'Telemetry and report shippers enabled' sh -c "systemctl is-enabled -q art-kit-telemetry.timer && systemctl is-enabled -q art-kit-reporter.path && systemctl is-enabled -q art-kit-reporter.timer"
+check 'Unit tests pass' python3 -m unittest discover -s "$(dirname "$0")/../tests" -q
 exit "$failed"

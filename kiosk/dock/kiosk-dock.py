@@ -3,11 +3,14 @@
 Buttons: Krita, Sweet Home 3D, Blender, Library. Right side: battery, backup state, and 2-tap Power menu.
 A tap starts the app if it is not running (as a systemd user unit: 70-daily.sh counts unit time), then raises it.
 """
-import datetime, json, os, re, subprocess
+import datetime, json, os, re, subprocess, sys, threading, time
 import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Gdk', '4.0')
 from gi.repository import Gdk, Gio, GLib, Gtk
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import telemetry
 
 HEIGHT = 80  # logical pixels; matches set-height in window-config.ini
 STATE = '/run/art-kit/backup-state'
@@ -34,8 +37,18 @@ button.front { color: #ffffff; background-color: #34343a; }
 @keyframes pulse { from { opacity: 1; } to { opacity: 0.4; } }
 button.opening { color: #ffffff; animation: pulse 0.7s ease-in-out infinite alternate; }
 button.power { min-width: 56px; padding: 0 14px; font-size: 20px; }
+button.tool { min-width: 72px; padding: 0 14px; font-size: 16px; }
 button.danger { color: #ff8a80; }
-label.status { color: #8e8e95; font-size: 16px; margin: 0 16px; }
+label.status { color: #8e8e95; font-size: 16px; margin: 0 12px; }
+.kiosk-dialog { background: #202024; color: #f0f0f4; padding: 24px 28px 96px 28px; }
+.kiosk-dialog label.heading { font-size: 24px; font-weight: 700; color: #ffffff; }
+.kiosk-dialog label.muted { font-size: 16px; color: #b4b4bc; }
+.kiosk-dialog button { min-height: 48px; min-width: 0; margin: 4px; padding: 0 16px; font-size: 17px;
+                       color: #f0f0f4; background: #2e2e34; border-radius: 10px; }
+.kiosk-dialog button.primary { background: #2f7d6d; color: #ffffff; }
+.kiosk-dialog button.chip-on { background: #d9a441; color: #1a1a1c; }
+.kiosk-dialog entry, .kiosk-dialog textview { font-size: 18px; color: #ffffff; background: #141418;
+                                              border: 1px solid #3c3c44; border-radius: 10px; padding: 10px; }
 """
 NARROW = b"button { min-width: 0; padding: 0 10px; margin: 12px 2px; } label.status { font-size: 14px; margin: 0 6px; }"
 
@@ -101,6 +114,7 @@ def fit(win, rect=None):
         xdo('windowstate', '--remove', 'MAXIMIZED_HORZ', win)
         xdo('windowmove', win, str(tx), str(ty))
         xdo('windowsize', win, str(tw), str(th))
+        _emit_rate_limited('fit', {'from': '%dx%d+%d+%d' % (w, h, x, y), 'to': '%dx%d+%d+%d' % (tw, th, tx, ty)})
 
 
 def split_rects():
@@ -133,6 +147,8 @@ def clamp_dialog(win):
         xdo('windowstate', '--remove', 'MAXIMIZED_HORZ', win)
         xdo('windowsize', win, str(new_w), str(new_h))
         xdo('windowmove', win, str(new_x), str(new_y))
+        _emit_rate_limited('dialog_clamp', {'from': '%dx%d+%d+%d' % (w, h, x, y),
+                                            'to': '%dx%d+%d+%d' % (new_w, new_h, new_x, new_y)})
 
 
 def windows(wmclass):
@@ -205,14 +221,24 @@ def start(app):
     else:
         subprocess.Popen(['systemctl', '--user', 'start', unit])
     opening[0] = app
+    t0 = time.monotonic()
     last_start[0] = GLib.get_monotonic_time()
     deadline[0] = GLib.get_monotonic_time() + 120_000_000
+    telemetry.emit('dock', 'app_start_begin', attrs={'app': label}, code='A14')
 
     def wait():
         if opening[0] is not app:
             return False
-        if raise_app(wmclass) or GLib.get_monotonic_time() > deadline[0]:
+        raised = raise_app(wmclass)
+        timed_out = GLib.get_monotonic_time() > deadline[0]
+        if raised or timed_out:
             opening[0] = None
+            dur_ms = (time.monotonic() - t0) * 1000
+            telemetry.emit('dock', 'app_start_done',
+                           severity='ERROR' if timed_out and not raised else 'INFO',
+                           attrs={'app': label, 'timed_out': bool(timed_out and not raised)},
+                           duration_ms=dur_ms,
+                           code='E04' if timed_out and not raised else None)
             return False
         return True
     GLib.timeout_add(400, wait)
@@ -229,6 +255,8 @@ def close_heavy(app):
 
 def show(button, app):
     """Switch to the tapped app immediately. Never closes Library or blocks behind a modal dialog."""
+    t0 = time.monotonic()
+    prev = current_art[0][0]
     if app is LIB_APP and button is not None:
         split_on[0] = False  # tapping Library directly shows it full-screen
     elif app[1] in HEAVY:
@@ -236,13 +264,18 @@ def show(button, app):
     if app is not APPS[0]:
         drop(KRITA_FILE)
     switching[0] = None
-    if running(app[1]):
+    was_running = running(app[1])
+    if was_running:
         opening[0] = None
         if split_on[0] and app[1] in HEAVY:
             apply_split()
         else:
             raise_app(app[2])
+        telemetry.emit('dock', 'switch', attrs={'from': prev, 'to': app[0], 'running': True, 'split': split_on[0]},
+                       duration_ms=(time.monotonic() - t0) * 1000, code='A01' if button is not None else None)
         return
+    telemetry.emit('dock', 'switch', attrs={'from': prev, 'to': app[0], 'running': False, 'split': split_on[0]},
+                   duration_ms=(time.monotonic() - t0) * 1000, code='A01' if button is not None else None)
     # Only close other heavy apps on very low RAM (< 2.8 GB), and never wait more than 3 seconds.
     if LOW_RAM and app[1] in HEAVY:
         others = [a for a in APPS if a is not app and a[1] in HEAVY and running(a[1])]
@@ -268,6 +301,7 @@ def show(button, app):
 def toggle_split(button=None):
     """Show or hide the Library guide side-by-side with the active art app."""
     split_on[0] = not split_on[0]
+    telemetry.emit('dock', 'split_toggle', attrs={'split': split_on[0], 'art_app': current_art[0][0]}, code='A12')
     if split_on[0]:
         apply_split()
     else:
@@ -295,6 +329,7 @@ def on_request(monitor, f, other, event):
     except (OSError, ValueError):
         return
     krita = APPS[0]
+    telemetry.emit('dock', 'open_file_request', attrs={'krita_active': state(krita[1]) == 'active'}, code='A11')
     if state(krita[1]) == 'active':
         subprocess.Popen(['/opt/art-kit/dock/krita-open', req['file']], env=dict(os.environ, QT_QPA_PLATFORM='xcb'))
         raise_app(krita[2])
@@ -315,6 +350,25 @@ deadline = [0]
 split_on = [False]
 current_art = [APPS[0]]
 split_btn_ref = [None]
+_last_emit = {}
+
+
+def _emit_rate_limited(event, attrs, min_interval_s=5.0):
+    now = time.monotonic()
+    if now - _last_emit.get(event, 0.0) >= min_interval_s:
+        _last_emit[event] = now
+        telemetry.emit('dock', event, attrs=attrs)
+
+
+def dock_state_snapshot():
+    return {
+        'active_art_app': current_art[0][0],
+        'split_on': split_on[0],
+        'opening': opening[0][0] if opening[0] else '',
+        'logical_h': LOGICAL_H[0],
+        'low_ram': LOW_RAM,
+        'front_class': front_class(),
+    }
 
 
 def front_class():
@@ -326,6 +380,7 @@ def mark(buttons):
     """Show which apps run and which one is in front; keep main windows and dialogs above the dock."""
     if (not switching[0] and not opening[0] and GLib.get_monotonic_time() - last_start[0] > 10_000_000
             and not any(running(a[1]) for a in APPS)):
+        telemetry.emit('dock', 'auto_recover', severity='WARN', attrs={'app': APPS[0][0]}, code='E04')
         show(None, APPS[0])  # she quit the last app: open Krita again
     front = front_class()
     active = (xdo('getactivewindow') or [None])[0]
@@ -353,7 +408,7 @@ def mark(buttons):
     return True
 
 
-def wire_tap(btn, fn, *args):
+def wire_tap(btn, fn, *args, control_key=None):
     """Respond to mouse, finger touch, AND Surface Pen / Wacom stylus taps on GTK4 Wayland."""
     last = [0]
     def fire(*_):
@@ -361,6 +416,11 @@ def wire_tap(btn, fn, *args):
         if now - last[0] < 350_000:
             return
         last[0] = now
+        if control_key:
+            rage = telemetry.RAGE.record(control_key)
+            if rage:
+                telemetry.emit('dock', 'rage_tap', severity='WARN',
+                               attrs={'control': control_key, 'taps': rage}, code='E04')
         fn(btn, *args)
     btn.connect('clicked', fire)
     if hasattr(Gtk, 'GestureStylus'):
@@ -396,6 +456,262 @@ def battery_text(upower):
     return 'Battery %d%%' % pct.unpack()
 
 
+def wifi_status_label():
+    try:
+        out = subprocess.run(['nmcli', '-t', '-f', 'TYPE,STATE,CONNECTION', 'dev', 'status'],
+                             capture_output=True, text=True, timeout=2).stdout
+        for line in out.splitlines():
+            parts = line.split(':', 2)
+            if len(parts) == 3 and parts[0] == 'wifi' and parts[1] == 'connected' and parts[2]:
+                return 'Wi-Fi ✓'
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return 'Wi-Fi'
+
+
+def open_wifi_dialog(app, on_status_change):
+    """Open a touch- and pen-friendly Wi-Fi picker above the dock."""
+    if getattr(app, '_wifi_win', None):
+        app._wifi_win.present()
+        return
+    telemetry.emit('dock', 'wifi_open', code='A03')
+    win = Gtk.Window(application=app, title='Art Kit Wi-Fi', decorated=False)
+    app._wifi_win = win
+    root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14, css_classes=['kiosk-dialog'])
+    hdr = Gtk.Box(spacing=10)
+    hdr.append(Gtk.Label(label='Wi-Fi', xalign=0, hexpand=True, css_classes=['heading']))
+    scan_btn = Gtk.Button(label='Refresh')
+    close_btn = Gtk.Button(label='Close')
+    hdr.append(scan_btn)
+    hdr.append(close_btn)
+    root.append(hdr)
+
+    status = Gtk.Label(label='Scanning for networks…', xalign=0, wrap=True, css_classes=['muted'])
+    root.append(status)
+
+    pw_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8, visible=False)
+    pw_label = Gtk.Label(label='', xalign=0)
+    pw_entry = Gtk.PasswordEntry(hexpand=True, show_peek_icon=True)
+    pw_connect = Gtk.Button(label='Connect', css_classes=['primary'])
+    pw_cancel = Gtk.Button(label='Cancel')
+    pw_box.append(pw_label)
+    pw_box.append(pw_entry)
+    pw_box.append(pw_connect)
+    pw_box.append(pw_cancel)
+    root.append(pw_box)
+
+    list_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+    scroll = Gtk.ScrolledWindow(vexpand=True, hexpand=True)
+    scroll.set_child(list_box)
+    root.append(scroll)
+
+    selected_ssid = ['']
+
+    def close_dialog(*_):
+        telemetry.emit('dock', 'wifi_close', code='A16')
+        app._wifi_win = None
+        win.destroy()
+
+    def connect_to(ssid, password=None):
+        pw_box.set_visible(False)
+        status.set_text('Connecting to %s…' % ssid)
+        t0 = time.monotonic()
+
+        def worker():
+            cmd = ['nmcli', 'dev', 'wifi', 'connect', ssid]
+            if password:
+                cmd += ['password', password]
+            try:
+                r = subprocess.run(cmd, capture_output=True, text=True, timeout=25)
+                ok = (r.returncode == 0)
+                err = (r.stderr or r.stdout or '').strip().splitlines()[-1] if not ok else ''
+            except (OSError, subprocess.SubprocessError) as exc:
+                ok, err = False, str(exc)
+            dur_ms = (time.monotonic() - t0) * 1000
+            telemetry.emit('dock', 'wifi_connect', severity='INFO' if ok else 'WARN',
+                           attrs={'ok': ok, 'secured': bool(password)}, duration_ms=dur_ms,
+                           code='A13' if ok else 'E03')
+
+            def done():
+                if app._wifi_win is not win:
+                    return False
+                if ok:
+                    status.set_text('Connected to %s ✓' % ssid)
+                    on_status_change()
+                    refresh(rescan=False)
+                else:
+                    status.set_text('Could not connect: %s' % (err or 'check password and try again'))
+                return False
+            GLib.idle_add(done)
+        threading.Thread(target=worker, daemon=True).start()
+
+    def populate(nets):
+        child = list_box.get_first_child()
+        while child:
+            nxt = child.get_next_sibling()
+            list_box.remove(child)
+            child = nxt
+        if not nets:
+            status.set_text('No Wi-Fi networks found. Tap Refresh to try again.')
+            return
+        conn = next((n['ssid'] for n in nets if n['connected']), '')
+        status.set_text(('Connected to %s ✓' % conn) if conn else 'Tap a Wi-Fi network to connect:')
+        for net in nets[:20]:
+            bars = '▂▄▆█' if net['signal'] >= 75 else '▂▄▆' if net['signal'] >= 50 else '▂▄' if net['signal'] >= 25 else '▂'
+            lock = ' 🔒' if net['secured'] else ''
+            mark_txt = '  ✓ Connected' if net['connected'] else ''
+            row_btn = Gtk.Button(label='%s%s   %s%s' % (net['ssid'], lock, bars, mark_txt))
+            if net['connected']:
+                row_btn.add_css_class('primary')
+
+            def pick(_, item=net):
+                if item['connected']:
+                    status.set_text('Already connected to %s ✓' % item['ssid'])
+                    return
+                if not item['secured']:
+                    connect_to(item['ssid'])
+                    return
+                selected_ssid[0] = item['ssid']
+                pw_label.set_text(item['ssid'] + ':')
+                pw_entry.set_text('')
+                pw_box.set_visible(True)
+                pw_entry.grab_focus()
+            wire_tap(row_btn, pick)
+            list_box.append(row_btn)
+
+    def refresh(_=None, rescan=True):
+        pw_box.set_visible(False)
+        status.set_text('Scanning for Wi-Fi networks…')
+        t0 = time.monotonic()
+
+        def worker():
+            cmd = ['nmcli', '-t', '-f', 'IN-USE,SIGNAL,SECURITY,SSID', 'dev', 'wifi', 'list']
+            if rescan:
+                cmd += ['--rescan', 'yes']
+            try:
+                out = subprocess.run(cmd, capture_output=True, text=True, timeout=15).stdout
+                nets = telemetry.parse_nmcli_wifi(out)
+            except (OSError, subprocess.SubprocessError):
+                nets = []
+            telemetry.emit('dock', 'wifi_scan', attrs={'count': len(nets), 'rescan': rescan},
+                           duration_ms=(time.monotonic() - t0) * 1000, code='A08' if rescan else None)
+
+            def done():
+                if app._wifi_win is win:
+                    populate(nets)
+                return False
+            GLib.idle_add(done)
+        threading.Thread(target=worker, daemon=True).start()
+
+    def submit_pw(*_):
+        ssid = selected_ssid[0]
+        pw = pw_entry.get_text()
+        pw_entry.set_text('')
+        if ssid:
+            connect_to(ssid, pw)
+
+    wire_tap(pw_connect, submit_pw)
+    pw_entry.connect('activate', submit_pw)
+    wire_tap(pw_cancel, lambda *_: (pw_box.set_visible(False), telemetry.emit('dock', 'wifi_cancel', code='A15')))
+    wire_tap(scan_btn, lambda *_: refresh(rescan=True))
+    wire_tap(close_btn, close_dialog)
+    win.connect('close-request', lambda *_: (setattr(app, '_wifi_win', None), False)[1])
+    win.set_child(root)
+    win.present()
+    refresh(rescan=True)
+
+
+REPORT_CATEGORIES = ['Pen / Touch', 'Screen / Bar', 'App stuck', 'Lesson', 'Wi-Fi', 'Other']
+
+
+def open_report_dialog(app):
+    """Open a simple problem report dialog that saves a reproducible report to the spool."""
+    if getattr(app, '_report_win', None):
+        app._report_win.present()
+        return
+    telemetry.emit('dock', 'report_open', code='A03')
+    win = Gtk.Window(application=app, title='Report a problem', decorated=False)
+    app._report_win = win
+    root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14, css_classes=['kiosk-dialog'])
+    hdr = Gtk.Box(spacing=10)
+    hdr.append(Gtk.Label(label='Report a problem', xalign=0, hexpand=True, css_classes=['heading']))
+    send_btn = Gtk.Button(label='Send report', css_classes=['primary'])
+    cancel_btn = Gtk.Button(label='Cancel')
+    hdr.append(cancel_btn)
+    hdr.append(send_btn)
+    root.append(hdr)
+
+    root.append(Gtk.Label(label='What kind of problem?', xalign=0, css_classes=['muted']))
+    chosen = [REPORT_CATEGORIES[0]]
+    cat_box = Gtk.Box(spacing=6)
+    cat_buttons = []
+
+    def select_cat(_, name):
+        chosen[0] = name
+        for b, n in cat_buttons:
+            (b.add_css_class if n == name else b.remove_css_class)('chip-on')
+
+    for name in REPORT_CATEGORIES:
+        cb = Gtk.Button(label=name)
+        if name == chosen[0]:
+            cb.add_css_class('chip-on')
+        wire_tap(cb, select_cat, name)
+        cat_box.append(cb)
+        cat_buttons.append((cb, name))
+    root.append(cat_box)
+
+    root.append(Gtk.Label(label='Tell us what happened (app info and recent events attach automatically):',
+                          xalign=0, wrap=True, css_classes=['muted']))
+    tv = Gtk.TextView(wrap_mode=Gtk.WrapMode.WORD_CHAR, vexpand=True, hexpand=True)
+    scroll = Gtk.ScrolledWindow(vexpand=True, hexpand=True)
+    scroll.set_child(tv)
+    root.append(scroll)
+
+    status = Gtk.Label(label='', xalign=0, wrap=True, css_classes=['muted'])
+    root.append(status)
+
+    def close_dialog(*_):
+        app._report_win = None
+        win.destroy()
+
+    def do_send(*_):
+        buf = tv.get_buffer()
+        text = buf.get_text(buf.get_start_iter(), buf.get_end_iter(), False).strip()
+        if not text:
+            status.set_text('Please type a short note about what went wrong.')
+            return
+        send_btn.set_sensitive(False)
+        status.set_text('Saving report…')
+        snap = dock_state_snapshot()
+
+        def worker():
+            try:
+                telemetry.write_report(chosen[0], text, state=snap)
+                ok, err = True, ''
+            except OSError as exc:
+                ok, err = False, str(exc)
+
+            def done():
+                if app._report_win is not win:
+                    return False
+                if ok:
+                    status.set_text('Saved ✓ — will send automatically when online.')
+                    GLib.timeout_add_seconds(2, lambda: (close_dialog(), False)[1])
+                else:
+                    send_btn.set_sensitive(True)
+                    status.set_text('Could not save report: %s' % err)
+                return False
+            GLib.idle_add(done)
+        threading.Thread(target=worker, daemon=True).start()
+
+    wire_tap(send_btn, do_send)
+    wire_tap(cancel_btn, lambda *_: (telemetry.emit('dock', 'report_cancel', code='A15'), close_dialog()))
+    win.connect('close-request', lambda *_: (setattr(app, '_report_win', None), False)[1])
+    win.set_child(root)
+    win.present()
+    tv.grab_focus()
+
+
 def on_activate(app):
     if app.get_active_window():
         return
@@ -403,6 +719,7 @@ def on_activate(app):
     mon = Gdk.Display.get_default().get_monitors().get_item(0)
     if mon:
         LOGICAL_H[0] = mon.get_geometry().height
+    telemetry.emit('dock', 'start', attrs={'logical_h': LOGICAL_H[0], 'low_ram': LOW_RAM})
     provider.load_from_data(CSS + (NARROW if mon and mon.get_geometry().width < 1200 else b''))
     Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), provider,
                                               Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
@@ -414,7 +731,7 @@ def on_activate(app):
         def on_app_tap(btn, target):
             show(btn, target)
             GLib.timeout_add(300, lambda: mark(buttons) and False)
-        wire_tap(b, on_app_tap, a)
+        wire_tap(b, on_app_tap, a, control_key='app:' + a[0])
         box.append(b)
         buttons.append((b, a))
     split_btn = Gtk.Button(label='◫ Guide')
@@ -422,13 +739,20 @@ def on_activate(app):
     def on_split_tap(btn):
         toggle_split(btn)
         GLib.timeout_add(300, lambda: mark(buttons) and False)
-    wire_tap(split_btn, on_split_tap)
+    wire_tap(split_btn, on_split_tap, control_key='guide')
     box.append(split_btn)
     box.append(Gtk.Box(hexpand=True))
     battery = Gtk.Label(css_classes=['status'])
     backup = Gtk.Label(css_classes=['status'])
     box.append(battery)
     box.append(backup)
+
+    wifi_btn = Gtk.Button(label=wifi_status_label(), css_classes=['tool'])
+    report_btn = Gtk.Button(label='Report', css_classes=['tool'])
+    wire_tap(wifi_btn, lambda *_: open_wifi_dialog(app, lambda: wifi_btn.set_label(wifi_status_label())), control_key='wifi')
+    wire_tap(report_btn, lambda *_: open_report_dialog(app), control_key='report')
+    box.append(wifi_btn)
+    box.append(report_btn)
 
     # 2-tap inline power bar (works in the 80px dock with no Wayland popover clipping).
     power_btn = Gtk.Button(label='⏻', css_classes=['power'])
@@ -441,12 +765,17 @@ def on_activate(app):
             hide_id[0] = 0
         power_bar.set_visible(False)
         power_btn.set_visible(True)
+        wifi_btn.set_visible(True)
+        report_btn.set_visible(True)
         battery.set_visible(True)
         backup.set_visible(True)
         return False
 
     def open_power(*_):
+        telemetry.emit('dock', 'power_menu_open', code='A03')
         power_btn.set_visible(False)
+        wifi_btn.set_visible(False)
+        report_btn.set_visible(False)
         battery.set_visible(False)
         backup.set_visible(False)
         power_bar.set_visible(True)
@@ -455,6 +784,7 @@ def on_activate(app):
         hide_id[0] = GLib.timeout_add_seconds(10, close_power)
 
     def do_power(_, action):
+        telemetry.emit('dock', 'power_action', attrs={'action': action}, code='A11')
         close_power()
         subprocess.Popen(['systemctl', action, '-i', '--no-ask-password'])
 
@@ -464,9 +794,9 @@ def on_activate(app):
         wire_tap(pb, do_power, act)
         power_bar.append(pb)
     cancel_btn = Gtk.Button(label='✕', css_classes=['power'])
-    wire_tap(cancel_btn, close_power)
+    wire_tap(cancel_btn, lambda *_: (telemetry.emit('dock', 'power_cancel', code='A15'), close_power()))
     power_bar.append(cancel_btn)
-    wire_tap(power_btn, open_power)
+    wire_tap(power_btn, open_power, control_key='power')
     box.append(power_bar)
     box.append(power_btn)
 
@@ -481,6 +811,7 @@ def on_activate(app):
     def update():
         battery.set_text(battery_text(upower))
         backup.set_text(backup_text())
+        wifi_btn.set_label(wifi_status_label())
         return True
     update()
     GLib.timeout_add_seconds(60, update)
@@ -501,6 +832,7 @@ def on_activate(app):
     on_request(None, None, None, Gio.FileMonitorEvent.CREATED)
 
 
-app = Gtk.Application(application_id='org.artkit.Dock')
-app.connect('activate', on_activate)
-app.run([])
+if __name__ == '__main__':
+    app = Gtk.Application(application_id='org.artkit.Dock')
+    app.connect('activate', on_activate)
+    app.run([])
