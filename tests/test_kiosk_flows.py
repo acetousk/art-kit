@@ -18,6 +18,7 @@ def _load_module(name, path):
 
 shipper = _load_module('art_kit_telemetry', os.path.join(ROOT, 'kiosk', 'art-kit-telemetry.py'))
 reporter = _load_module('art_kit_reporter', os.path.join(ROOT, 'kiosk', 'art-kit-reporter.py'))
+backup_rsync = _load_module('art_kit_backup_rsync', os.path.join(ROOT, 'kiosk', 'art-kit-backup-rsync.py'))
 
 
 def _load_dock_headless():
@@ -249,6 +250,52 @@ class TestProblemReporterFlows(unittest.TestCase):
         sent, failed = reporter.process_spool(conf_path=os.path.join(self.tmp.name, 'nope.conf'),
                                               reports_dir=os.path.join(self.tmp.name, 'reports'))
         self.assertEqual((sent, failed), (0, 0))
+
+
+class TestBackupRsyncFlows(unittest.TestCase):
+    """GF-10, BF-08: SSH/rsync backup state transitions and safe no-op when unconfigured."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_backup_noop_when_unconfigured(self):
+        rc = backup_rsync.run_backup(conf_path=os.path.join(self.tmp.name, 'missing.conf'),
+                                     state_path=os.path.join(self.tmp.name, 'backup-state'))
+        self.assertEqual(rc, 0)
+        self.assertFalse(os.path.exists(os.path.join(self.tmp.name, 'backup-state')))
+
+    def test_backup_updates_state_ok_and_fail(self):
+        src = os.path.join(self.tmp.name, 'kidhome')
+        os.makedirs(src)
+        conf = os.path.join(self.tmp.name, 'backup.conf')
+        state = os.path.join(self.tmp.name, 'backup-state')
+        with open(conf, 'w', encoding='utf-8') as fh:
+            fh.write('BACKUP_DEST=backup@host.example:/backups/kiosk\n'
+                     'BACKUP_SRC=%s\n'
+                     'BACKUP_SSH_KEY=/etc/art-kit/backup_id_ed25519\n' % src)
+        calls = []
+
+        def ok_runner(argv, timeout=300):
+            calls.append(argv)
+            return types.SimpleNamespace(returncode=0, stdout='', stderr='')
+
+        rc = backup_rsync.run_backup(conf_path=conf, state_path=state, runner=ok_runner)
+        self.assertEqual(rc, 0)
+        self.assertTrue(open(state).read().startswith('ok '))
+        self.assertIn('--exclude=Library', calls[0])
+        self.assertIn('/etc/art-kit/backup_id_ed25519', ' '.join(calls[0]))
+
+        def fail_runner(argv, timeout=300):
+            return types.SimpleNamespace(returncode=255, stdout='', stderr='Connection refused')
+
+        rc = backup_rsync.run_backup(conf_path=conf, state_path=state, runner=fail_runner)
+        self.assertEqual(rc, 1)
+        txt = open(state).read()
+        self.assertTrue(txt.startswith('fail '))
+        self.assertIn('Connection refused', txt)
 
 
 if __name__ == '__main__':

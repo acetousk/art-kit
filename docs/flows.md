@@ -22,6 +22,7 @@ This document defines the user flows, failure modes, invariants, and telemetry c
 | GF-07 | Report a problem (online) | Tap `Report` in dock, pick category, type description, tap `Send report`. Report spools atomically with `AppReportV1` event trail and reproduction snapshot; `art-kit-reporter.path` POSTs it to the configured issue endpoint and moves it to `sent/`. | `tests/test_kiosk_flows.py` |
 | GF-08 | Two-tap Power menu | Tap `⏻`, then `Sleep`, `Restart`, or `Shut down`; polkit allows `$KID` `login1` power actions even with inhibitors active. | `kiosk/tests.sh` |
 | GF-09 | Telemetry export | `art-kit-telemetry.timer` reads new lines from `/var/spool/art-kit/telemetry.jsonl`, adds a `sys.health` snapshot, and POSTs OTLP/HTTP JSON (`resourceLogs` and `resourceSpans`). | `tests/test_kiosk_flows.py` |
+| GF-10 | Automated SSH/rsync backup | `art-kit-backup-rsync.timer` syncs `/home/$KID` (excluding `Library`) and kiosk `/etc` config over SSH every 15 min and writes `ok <ISO>` to `/run/art-kit/backup-state`. | `tests/test_kiosk_flows.py`, `kiosk/tests.sh` |
 
 ## Bad Flows & Failure Modes
 
@@ -77,8 +78,15 @@ ISSUE_API_TOKEN=your-token-here
 ISSUE_CONFIDENTIAL=true
 ```
 
+### SSH/rsync Backup (`/etc/art-kit/backup.conf`)
+
+```ini
+BACKUP_DEST=backup-user@server.example:/backups/art-kiosk
+BACKUP_SSH_KEY=/etc/art-kit/backup_id_ed25519
+```
+
 Set permissions so `$KID` cannot read credentials:
 
 ```sh
-sudo chmod 600 /etc/art-kit/telemetry.conf /etc/art-kit/reporter.conf
+sudo chmod 600 /etc/art-kit/telemetry.conf /etc/art-kit/reporter.conf /etc/art-kit/backup.conf
 ```
