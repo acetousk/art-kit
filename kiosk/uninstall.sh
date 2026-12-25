@@ -38,7 +38,7 @@ rm -rf /etc/systemd/user/gnome-session@krita-kiosk.target.d
 rm -f /etc/systemd/user/krita-kiosk.service /etc/systemd/user/art-library.service /etc/systemd/user/art-dock.service
 rm -f /etc/dconf/db/local.d/00-kiosk /etc/dconf/db/local.d/locks/00-kiosk
 ! command -v dconf >/dev/null 2>&1 || dconf update || true
-rm -rf /opt/art-kit/dock /opt/art-kit/app /usr/local/share/gnome-kiosk/window-config.ini
+rm -rf /opt/art-kit/dock /opt/art-kit/app /usr/local/share/gnome-kiosk/window-config.ini /etc/polkit-1/rules.d/90-artkit-power.rules
 
 # 3. Remove firewall block, Krita overrides, Flatpak overrides, timers, and swapfile.
 rm -f /etc/nftables/kiosk.nft
