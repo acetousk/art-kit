@@ -686,22 +686,27 @@ def open_menu_dialog(app):
     hdr.append(close_btn)
     root.append(hdr)
 
+    body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+    scroll = Gtk.ScrolledWindow(vexpand=True, hexpand=True)
+    scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+    scroll.set_child(body)
+    root.append(scroll)
+
     # Wi-Fi & Backup status cards
     ssid = wifi_connected_ssid()
     wifi_btn = Gtk.Button(label='Wi-Fi: %s  →  Change network' % (ssid if ssid else 'Not connected'),
                           css_classes=['primary'] if ssid else [])
     wire_tap(wifi_btn, lambda *_: (launch_dialog('--wifi'), win.destroy()))
-    root.append(wifi_btn)
+    body.append(wifi_btn)
 
-    root.append(Gtk.Label(label='Backup: ' + backup_text(compact=False), xalign=0, css_classes=['muted']))
+    body.append(Gtk.Label(label='Backup: ' + backup_text(compact=False), xalign=0, css_classes=['muted']))
 
     # Open Apps & Memory
     ms = mem_status()
-    used = max(0, ms['total'] - ms['avail'])
-    root.append(Gtk.Label(label='OPEN APPS & MEMORY  (%d MB free of %d MB)' % (ms['avail'], ms['total']),
+    body.append(Gtk.Label(label='OPEN APPS & MEMORY  (%d MB free of %d MB)' % (ms['avail'], ms['total']),
                           xalign=0, css_classes=['section']))
     apps_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
-    root.append(apps_box)
+    body.append(apps_box)
 
     def render_running():
         c = apps_box.get_first_child()
@@ -726,7 +731,7 @@ def open_menu_dialog(app):
     render_running()
 
     # Tools
-    root.append(Gtk.Label(label='TOOLS', xalign=0, css_classes=['section']))
+    body.append(Gtk.Label(label='TOOLS', xalign=0, css_classes=['section']))
     tools_row = Gtk.Box(spacing=8, homogeneous=True)
     files_btn = Gtk.Button(label='My Files')
     rep_btn = Gtk.Button(label='Report a problem')
@@ -734,10 +739,10 @@ def open_menu_dialog(app):
     wire_tap(rep_btn, lambda *_: (launch_dialog('--report'), win.destroy()))
     tools_row.append(files_btn)
     tools_row.append(rep_btn)
-    root.append(tools_row)
+    body.append(tools_row)
 
     # Power (2-tap confirm on Shut down)
-    root.append(Gtk.Label(label='POWER', xalign=0, css_classes=['section']))
+    body.append(Gtk.Label(label='POWER', xalign=0, css_classes=['section']))
     pwr_row = Gtk.Box(spacing=8, homogeneous=True)
     armed = [False]
     shut_btn = Gtk.Button(label='Shut down', css_classes=['danger'])
@@ -762,7 +767,7 @@ def open_menu_dialog(app):
     pwr_row.append(sleep_btn)
     pwr_row.append(restart_btn)
     pwr_row.append(shut_btn)
-    root.append(pwr_row)
+    body.append(pwr_row)
 
     win.set_child(root)
     win.present()
@@ -774,7 +779,12 @@ def open_memory_dialog(app, target_name):
     win = _dialog_win(app, 'Memory is almost full', 620, 480)
     root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14, css_classes=['kiosk-dialog'])
     root.append(Gtk.Label(label='Close an app first', xalign=0, css_classes=['heading']))
-    root.append(Gtk.Label(
+    body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+    scroll = Gtk.ScrolledWindow(vexpand=True, hexpand=True)
+    scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+    scroll.set_child(body)
+    root.append(scroll)
+    body.append(Gtk.Label(
         label='Only %d MB of memory is free. Close one of these apps so %s runs smoothly (unsaved work will ask to save):'
               % (ms['avail'], target_name or 'the app'),
         xalign=0, wrap=True, css_classes=['muted']))
@@ -784,10 +794,10 @@ def open_memory_dialog(app, target_name):
             lbl = 'Close %s (%d MB)' % (a[0], rss) if rss else ('Close ' + a[0])
             btn = Gtk.Button(label=lbl, css_classes=['primary'])
             wire_tap(btn, lambda _, target=a: (polite_close_app(target), win.destroy()))
-            root.append(btn)
+            body.append(btn)
     cancel = Gtk.Button(label='Cancel')
     wire_tap(cancel, lambda *_: win.destroy())
-    root.append(cancel)
+    body.append(cancel)
     win.set_child(root)
     win.present()
 
