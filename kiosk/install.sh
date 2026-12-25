@@ -192,7 +192,7 @@ runuser -u "$ADMIN" -- sudo -n true || { echo "ERROR: passwordless sudo failed f
 # 9. Tailscale (remote access) and automatic updates (night reboot: see kiosk-maintenance-plan.md).
 step 9 "Tailscale and automatic updates"
 dnf config-manager addrepo --overwrite --from-repofile=https://pkgs.tailscale.com/stable/fedora/tailscale.repo
-dnf install -y tailscale dnf5-plugin-automatic
+dnf install -y tailscale dnf5-plugin-automatic qrencode
 systemctl enable --now tailscaled
 mkdir -p /etc/dnf
 printf '[commands]\napply_updates = yes\nreboot = never\n' > /etc/dnf/automatic.conf
