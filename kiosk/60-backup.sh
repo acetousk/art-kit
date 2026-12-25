@@ -81,13 +81,21 @@ if [ -d "\$F" ]; then
     "\$F/" "/var/lib/art-kit/Library/From Family/"
   chown -R root:$KID "/var/lib/art-kit/Library/From Family" && chmod -R u=rwX,g=rX,o= "/var/lib/art-kit/Library/From Family"
 fi
-# State for the dock. TODO: also parse "transfers --porcelain" errors (columns are not documented).
-R= T=
+# Keep ~/Art immediately readable by $ADMIN so new drawings upload without waiting for 03:00 nightly.
+cd /
+runuser -u $KID -- find "\$H/Art" ! -type l -exec setfacl -m u:$ADMIN:rX {} + 2>/dev/null
+runuser -u $KID -- find "\$H/Art" -type d -exec setfacl -m d:u:$ADMIN:rX {} + 2>/dev/null
+# State for the dock (porcelain columns: TRESOR<tab>STATUS<tab>FILES_LEFT<tab>ERRORS).
+R= T= T_STATE= T_LEFT=0
 systemctl -q is-active tresorit.service || R="sync service stopped"
 [ -n "\$R" ] || T=\$(runuser -u $ADMIN -- $CLI transfers --tresor Backup --porcelain 2>/dev/null) || R="tresorit-cli error"
+if [ -z "\$R" ]; then
+  T_STATE=\$(printf '%s\n' "\$T" | awk -F '\t' '{print \$2; exit}')
+  T_LEFT=\$(printf '%s\n' "\$T" | awk -F '\t' '{print \$3 + 0; exit}')
+fi
 [ -n "\$R" ] || [ -n "\$(find "\$E/etc.tar.gz" -mmin -2880 2>/dev/null)" ] || R="etc copy older than 2 days"
 install -d -m 755 /run/art-kit
-if [ -z "\$R" ] && [ -n "\$T" ]; then echo "sync \$(date -Is)"   # files still go up: not "Backed up" yet
+if [ -z "\$R" ] && { [ "\$T_STATE" = syncing ] || [ "\${T_LEFT:-0}" -gt 0 ]; }; then echo "sync \$(date -Is)"
 elif [ -z "\$R" ]; then echo "ok \$(date -Is)"; else echo "fail \$(date -Is) \$R"; fi > /run/art-kit/backup-state.tmp
 chmod 644 /run/art-kit/backup-state.tmp && mv -f /run/art-kit/backup-state.tmp /run/art-kit/backup-state
 EOF
@@ -99,7 +107,7 @@ chmod 755 /usr/local/sbin/art-kit-backup
 T=/home/$KID/.tresorit
 if [ -L "$T" ]; then rm -f "$T"; fi
 mkdir -p -m 700 "$T" && cd "$T" && [ "$(pwd -P)" = "$T" ] && [ "$(stat -c %U .)" != "$KID" ] || { echo "$T: the kid's folder" >&2; exit 1; }
-install -d -o "$ADMIN" -m 700 Filters && printf '[Ignore] Library\n' > Filters/local.filter && chown "$ADMIN" . Filters/local.filter && cd /
+install -d -o "$ADMIN" -m 700 Filters && printf '[Ignore] Library\n[Ignore] .cache\n[Ignore] .local/share/Trash\n[Ignore] .config/ibus\n' > Filters/local.filter && chown "$ADMIN" . Filters/local.filter && cd /
 install -d -o "$ADMIN" -m 700 "/home/$ADMIN/From Family"
 install -d -o root -g "$KID" -m 750 "/var/lib/art-kit/Library/From Family"
 
