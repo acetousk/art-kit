@@ -26,7 +26,7 @@
       <weight>normal</weight>
     </font>
     <titlebar>
-      <layout>icon:iconify,maximize,close</layout>
+      <layout>icon:iconify,max,close</layout>
       <showTitle>yes</showTitle>
     </titlebar>
   </theme>
@@ -36,7 +36,7 @@
   </placement>
 
   <snapping>
-    <range>16</range>
+    <range inner="16" outer="16" />
     <overlay enabled="yes" />
     <topMaximize>yes</topMaximize>
   </snapping>
@@ -46,16 +46,9 @@
     <windowEdgeStrength>20</windowEdgeStrength>
   </resistance>
 
-  <windowSwitcher show="yes" preview="yes" outlines="yes" />
-
-  <libinput>
-    <device category="touch">
-      <mapToOutput />
-    </device>
-    <device category="tablet">
-      <mapToOutput />
-    </device>
-  </libinput>
+  <windowSwitcher>
+    <osd show="yes" preview="yes" outlines="yes" />
+  </windowSwitcher>
 
   <keyboard>
     <!-- Safe window navigation and tiling only; no terminal, launcher, or exit bindings. -->

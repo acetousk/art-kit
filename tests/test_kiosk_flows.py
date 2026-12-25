@@ -269,7 +269,7 @@ class TestProblemReporterFlows(unittest.TestCase):
         self.assertIn('match-class=org.artkit.Dialog', ini)
         with open(os.path.join(ROOT, 'kiosk', 'labwc', 'rc.xml'), encoding='utf-8') as fh:
             rc = fh.read()
-        self.assertIn('iconify,maximize,close', rc)
+        self.assertIn('iconify,max,close', rc)
         self.assertNotIn('Execute', rc)
         self.assertNotIn('Exit', rc)
 
