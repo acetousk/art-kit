@@ -27,7 +27,50 @@ curl -fsSI --max-time 10 https://fedoraproject.org >/dev/null 2>&1 || {
   echo 'ERROR: no internet. Connect Wi-Fi first: sudo nmcli device wifi connect "<SSID>" password "<password>"' >&2
   exit 1
 }
-step() { printf '\n==> [%s/15] %s\n' "$1" "$2"; }
+MODE=full
+case "${1:-}" in
+  --finish) MODE=finish ;;
+  --agents) MODE=agents ;;
+  "") ;;
+  *) echo "Usage: sudo sh kiosk/install.sh [--finish|--agents]" >&2; exit 1 ;;
+esac
+step() { printf '\n==> [%s/16] %s\n' "$1" "$2"; }
+
+ask() {
+  if [ "$2" = y ]; then printf '%s [Y/n]: ' "$1"; else printf '%s [y/N]: ' "$1"; fi
+  read -r ans || ans=""
+  case "${ans:-$2}" in [Yy]*) return 0 ;; *) return 1 ;; esac
+}
+as_admin() { su - "$ADMIN" -c "PATH=\"\$HOME/.local/bin:\$PATH\"; $1"; }
+
+setup_agents() {
+  for spec in \
+    "Claude Code|claude|claude auth status|claude auth login" \
+    "Antigravity|agy|agy login --status|agy login --no-browser" \
+    "Codex|codex|codex login status|codex login --device-auth"
+  do
+    IFS='|' read -r label bin check_cmd login_cmd <<EOF
+$spec
+EOF
+    as_admin "command -v $bin >/dev/null 2>&1" || continue
+    if as_admin "$check_cmd >/dev/null 2>&1"; then
+      echo "$label: already signed in."
+    elif ask "Sign in to $label?" y; then
+      as_admin "$login_cmd" || echo "$label skipped (re-run --agents anytime)."
+    fi
+  done
+  if as_admin "command -v t3 >/dev/null 2>&1" && ask "Start T3 Code (t3 up --headless) for $ADMIN?" y; then
+    as_admin "t3 up --headless" || echo "t3 up skipped (re-run --agents anytime)."
+  fi
+}
+
+if [ "$MODE" = agents ]; then
+  setup_agents
+  echo "Done. In T3 Code on your computer: Settings -> Environments -> Add environment -> SSH -> $ADMIN@$HOST"
+  exit 0
+fi
+
+if [ "$MODE" = full ]; then
 
 # 1. linux-surface kernel (Surface devices only): pen (iptsd), touch, Wi-Fi fixes.
 if [ "$SURFACE" = yes ]; then
@@ -192,7 +235,7 @@ runuser -u "$ADMIN" -- sudo -n true || { echo "ERROR: passwordless sudo failed f
 # 9. Tailscale (remote access) and automatic updates (night reboot: see kiosk-maintenance-plan.md).
 step 9 "Tailscale and automatic updates"
 dnf config-manager addrepo --overwrite --from-repofile=https://pkgs.tailscale.com/stable/fedora/tailscale.repo
-dnf install -y tailscale dnf5-plugin-automatic qrencode
+dnf install -y tailscale dnf5-plugin-automatic
 systemctl enable --now tailscaled
 mkdir -p /etc/dnf
 printf '[commands]\napply_updates = yes\nreboot = never\n' > /etc/dnf/automatic.conf
@@ -264,9 +307,37 @@ sed "s/MONITOR/$MON/" "$(dirname "$0")/dock/window-config.ini" > /usr/local/shar
 # 14. Daily page for the family at 21:00. The backup (60-backup.sh) needs the Tresorit installer: manual step i.
 step 14 "Daily summary job"
 sh "$(dirname "$0")/70-daily.sh"
+fi
 
-# 15. Final lockdown (applied last so an interrupted install still boots to a normal text login as $ADMIN).
-step 15 "Final lockdown (kiosk autologin, disable TTYs/USB, lock $ADMIN password)"
+# 15. On-device setup: root/GRUB passwords + Tailscale SSH (1 QR scan). Agent/T3 logins happen remotely over SSH.
+step 15 "Passwords and Tailscale SSH"
+if [ -t 0 ] && [ "${NONINTERACTIVE:-0}" != 1 ]; then
+  case "$(passwd -S root 2>/dev/null | awk '{print $2}')" in
+    P|PS) ask "Root password already set. Change it?" n && passwd root || true ;;
+    *) echo "Set root password:"; passwd root ;;
+  esac
+  if [ -s /boot/grub2/user.cfg ]; then
+    ask "GRUB password already set. Change it?" n && grub2-setpassword || true
+  else
+    echo "Set GRUB password:"
+    grub2-setpassword
+  fi
+  if tailscale ip -4 >/dev/null 2>&1; then
+    echo "Tailscale connected ($(tailscale ip -4 | head -n 1))."
+  else
+    echo "Tailscale SSH — scan the QR code on your phone:"
+    tailscale up --ssh --qr
+  fi
+  echo "Reminder: disable key expiry for '$HOST' in Tailscale."
+  if [ -n "${SSH_CONNECTION:-}" ]; then
+    setup_agents
+  fi
+else
+  echo "Non-interactive shell: run 'sudo sh kiosk/install.sh --finish' interactively before rebooting."
+fi
+
+# 16. Final lockdown (applied last, after Tailscale, so an interruption never locks you out).
+step 16 "Final lockdown (kiosk autologin, disable TTYs/USB, lock $ADMIN password)"
 echo 'kernel.sysrq = 0' > /etc/sysctl.d/90-kiosk.conf
 mkdir -p /etc/systemd/logind.conf.d
 printf '[Login]\nNAutoVTs=0\nReserveVT=0\n' > /etc/systemd/logind.conf.d/kiosk.conf
@@ -276,11 +347,20 @@ systemctl enable gdm
 runuser -u "$ADMIN" -- sudo -n true || { echo "ERROR: passwordless sudo failed for $ADMIN; keeping password." >&2; exit 1; }
 case "$(passwd -S "$ADMIN" 2>/dev/null | awk '{print $2}')" in L|LK) ;; *) passwd -l "$ADMIN" ;; esac
 
-cat <<EOF
-
-Done. Run this BEFORE you reboot (walks you through passwords, Tailscale, Claude/Antigravity/Codex logins, and T3 Code):
-  sudo sh kiosk/finish.sh
-EOF
+echo ""
+echo "Done."
+echo "From your main computer (with your browser and clipboard), finish agent logins & T3 Code:"
+echo "  ssh -t $ADMIN@$HOST 'sudo sh ~/art-kit/kiosk/install.sh --agents'"
+if [ "$SURFACE" = yes ]; then
+  echo "Surface reminders after reboot:"
+  echo "  1. Blue MokManager screen: Enroll MOK -> Continue -> Yes -> password: surface -> Reboot."
+  echo "  2. Surface UEFI (Volume Up + Power): Secure Boot -> Microsoft & 3rd-party CA, set UEFI password, turn off USB boot."
+else
+  echo "After reboot: enter UEFI, set a UEFI password, and turn off USB boot."
+fi
+if [ -t 0 ] && [ "${NONINTERACTIVE:-0}" != 1 ] && ask "Reboot into the kiosk now?" n; then
+  reboot
+fi
 
 # MANUAL STEPS (do a-d BEFORE you reboot, because reboot locks out local login):
 # a. Root password: long, only you know it.  ->  passwd root

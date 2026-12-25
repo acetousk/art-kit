@@ -50,27 +50,25 @@ sudo sh kiosk/install.sh
 
 Run it with `sh`. The file is not marked as a program.
 
-This step takes a long time. The library download is about 3 GB. The script prints `[1/15]` through `[15/15]` and live download/render progress.
+This step takes a long time. The library download is about 3 GB. The script prints `[1/16]` through `[16/16]` with live download/render progress, asks for root/GRUB passwords and **one** Tailscale QR scan, locks down, and prompts to reboot.
 
 Normal messages during the run:
 - **`Locking password for user ...`**: expected. The kid account auto-logs in with no password. `$ADMIN` uses Tailscale SSH with passwordless `sudo`.
 - **Surface MOK message**: expected. `surface-secureboot` queues a signing key for **MokManager** on the next reboot (explained below).
 
-**You should see:** `Done. Run this BEFORE you reboot` followed by `sudo sh kiosk/finish.sh`.
+**You should see:** `Done.` followed by the remote login command and reboot prompt.
 
 If the script stops (or you press **Ctrl+C**), run `sudo sh kiosk/install.sh` again. It skips finished steps and resumes downloads.
 
 To undo the kiosk lockdown at any time, run `sudo sh kiosk/uninstall.sh` (keeps `/home/$KID/Art`, Tailscale, and the cached Library; add `--purge-library` to delete the Library cache too). Safe to run more than once.
 
-## 5. Manual steps (or run `kiosk/finish.sh`)
+## 5. Manual steps (almost all handled by `install.sh`)
 
-Run the guided helper **before you reboot** (it walks you through steps **a**–**d**, skips anything already done, and signs in headlessly with links/codes):
+`install.sh` handles steps **a**–**c** on the device (root password, GRUB password, Tailscale QR). Do step **d** (agent logins + T3 Code) **remotely from your main computer** so you can use your own browser and clipboard:
 
 ```sh
-sudo sh kiosk/finish.sh
+ssh -t $ADMIN@$HOST 'sudo sh ~/art-kit/kiosk/install.sh --agents'
 ```
-
-Or run the steps by hand below. Do steps **a** through **d** before you reboot. After reboot, the device auto-logs in to the kiosk with no local terminal, so Tailscale SSH is your way back in.
 
 | Step | What to do | Command | You should see |
 |---|---|---|---|

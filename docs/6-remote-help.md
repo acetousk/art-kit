@@ -51,14 +51,14 @@ ssh $ADMIN@$HOST true
 | Restart the device | `sudo reboot` | [7-maintenance.md](7-maintenance.md) |
 | Add lessons and images | Run `library/build-library.sh` | [7-maintenance.md](7-maintenance.md) |
 | Check failed services | `systemctl --failed` | [8-when-stuck.md](8-when-stuck.md) |
-| Run an agent | Use T3 Code on the device as `$ADMIN` (sign in with `sudo sh kiosk/finish.sh`, or `claude auth login`, `agy login --no-browser`, `codex login --device-auth`) | — |
+| Run an agent | Use T3 Code on the device as `$ADMIN` (from your main computer: `ssh -t $ADMIN@$HOST 'sudo sh ~/art-kit/kiosk/install.sh --agents'`) | — |
 
 ## 5. Safety
 
 | Rule | Why |
 |---|---|
 | Only `$ADMIN` can use Tailscale SSH. | The kid's account cannot connect. |
-| `$ADMIN` has no password login. | `install.sh` locks the password at the end (step 15). Only Tailscale can connect. |
+| `$ADMIN` has no password login. | `install.sh` locks the password at the end (step 16). Only Tailscale can connect. |
 | The kid's account has no network. | `install.sh` blocks it with nftables (step 7). |
 | The kid's account has no `sudo`. | The kid cannot change system files. |
 | Keep key expiry off for this device only. | Access stops when the key expires. |
