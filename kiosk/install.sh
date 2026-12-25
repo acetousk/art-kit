@@ -209,7 +209,7 @@ PY_SO=$(rpm -qla 'krita*' | grep -E 'kritapykrita\.so$' | paste -sd:)
 [ -n "$PY_SO" ] || { echo "ERROR: kritapykrita.so not found; check Krita's Python plugin by hand." >&2; exit 1; }
 echo "%_netsharedpath $PY_SO" > /etc/rpm/macros.kiosk
 echo "$PY_SO" | tr : '\n' | xargs rm -f
-# Krita defaults for 2 GB RAM + palm rejection + default save folder in ~/Art/Drawing.
+# Krita defaults for 2 GB RAM + palm rejection + large touch-friendly toolbox icons + default save folder.
 cat > /etc/xdg/kritarc <<EOF
 imageWidthDef=1920
 imageHeightDef=1200
@@ -217,6 +217,7 @@ imageResolutionDef=150
 undoStackLimit=30
 AutoSaveInterval=300
 disableTouchOnCanvas=true
+ToolBoxIconSize=32
 
 [FileDialog]
 LastUsedDir=/home/$KID/Art/Drawing
@@ -299,10 +300,10 @@ for app in com.sweethome3d.Sweethome3d org.blender.Blender; do
     --filesystem=/home/$KID/Art --filesystem=/var/lib/art-kit/Library:ro --filesystem=/home/$KID/Library:ro
 done
 flatpak override --system org.blender.Blender --nosocket=wayland --socket=x11   # X11: the dock can raise it
-# Detect HiDPI primary display (>= 2200px wide, e.g. Surface Pro 2736x1824) for readable app UI scaling.
+# Detect HiDPI primary display (>= 2200px wide, e.g. Surface Pro 2736x1824) for touch-friendly 2x UI scaling.
 HIDPI_W=$(head -n 1 /sys/class/drm/card*-*/modes 2>/dev/null | grep -oE '^[0-9]+' | sort -nr | head -n 1 || true)
 UI_SCALE=1.0
-[ "${HIDPI_W:-0}" -ge 2200 ] && UI_SCALE=1.5
+[ "${HIDPI_W:-0}" -ge 2200 ] && UI_SCALE=2.0
 # Sweet Home 3D: smaller Java heap, no OpenGL for 2D (OpenGL left black, frozen areas on weak GPUs), HiDPI scale.
 flatpak override --system com.sweethome3d.Sweethome3d --env="_JAVA_OPTIONS=-Xmx700m -XX:+UseSerialGC -Dsun.java2d.opengl=false -Dsun.java2d.uiScale=$UI_SCALE"
 # Blender: save the kid's preferences (no Quick Setup or splash, 3-button mouse emulation for pen, readable UI scale).

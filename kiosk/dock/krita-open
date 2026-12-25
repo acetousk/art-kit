@@ -11,7 +11,7 @@ def hi_dpi():
 
 if 'QT_SCALE_FACTOR' not in os.environ and hi_dpi():
     os.environ['QT_AUTO_SCREEN_SCALE_FACTOR'] = '0'
-    os.environ['QT_SCALE_FACTOR'] = '1.5'
+    os.environ['QT_SCALE_FACTOR'] = '2'
 
 f = os.path.join(os.environ.get('XDG_RUNTIME_DIR') or f'/run/user/{os.getuid()}', 'art-kit', 'krita-file')
 args = ['/usr/bin/krita']

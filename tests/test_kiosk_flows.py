@@ -41,11 +41,11 @@ class TestGeometryFlows(unittest.TestCase):
 
     def test_dock_px_1x_and_2x_hidpi(self):
         dock.LOGICAL_H[0] = 912
-        self.assertEqual(dock.dock_px(1824), 176)
+        self.assertEqual(dock.dock_px(1824), 192)
         dock.LOGICAL_H[0] = 1080
-        self.assertEqual(dock.dock_px(1080), 88)
+        self.assertEqual(dock.dock_px(1080), 96)
         dock.LOGICAL_H[0] = 0
-        self.assertEqual(dock.dock_px(1824), 88)
+        self.assertEqual(dock.dock_px(1824), 96)
 
     def test_split_rects_leave_zero_overlap_with_dock(self):
         dock.LOGICAL_H[0] = 912
@@ -53,10 +53,10 @@ class TestGeometryFlows(unittest.TestCase):
             left, right = dock.split_rects()
         self.assertEqual(left[0], 0)
         self.assertEqual(left[1], 0)
-        self.assertEqual(left[3], 1824 - 176)
+        self.assertEqual(left[3], 1824 - 192)
         self.assertEqual(right[0], left[2])
         self.assertEqual(left[2] + right[2], 2736)
-        self.assertEqual(right[3], 1824 - 176)
+        self.assertEqual(right[3], 1824 - 192)
 
     def test_clamp_dialog_keeps_oversized_dialog_above_dock(self):
         dock.LOGICAL_H[0] = 912
@@ -77,7 +77,7 @@ class TestGeometryFlows(unittest.TestCase):
         move_call = next(c for c in calls if c[0] == 'windowmove')
         new_w, new_h = int(size_call[2]), int(size_call[3])
         new_x, new_y = int(move_call[2]), int(move_call[3])
-        self.assertLessEqual(new_y + new_h, 1824 - 176)
+        self.assertLessEqual(new_y + new_h, 1824 - 192)
         self.assertGreaterEqual(new_x, 16)
         self.assertGreaterEqual(new_y, 16)
         self.assertLessEqual(new_w, 2736 - 32)
@@ -257,7 +257,7 @@ class TestProblemReporterFlows(unittest.TestCase):
 
         fake_xprop = types.SimpleNamespace(stdout='_MOTIF_WM_HINTS(MOTIF_WM_HINTS) = 2, 0, 0, 0, 0')
         with mock.patch.object(dock, 'xdo', side_effect=fake_xdo), \
-             mock.patch.object(dock, 'geom', return_value=(-1, 0, 2736, 1648)), \
+             mock.patch.object(dock, 'geom', return_value=(-1, 0, 2736, 1632)), \
              mock.patch.object(dock.subprocess, 'run', return_value=fake_xprop):
             dock.fit('12345')
         self.assertFalse(any(c[0] in ('windowmove', 'windowsize') for c in calls))
