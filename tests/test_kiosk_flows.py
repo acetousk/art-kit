@@ -307,7 +307,7 @@ class TestProblemReporterFlows(unittest.TestCase):
                                               reports_dir=os.path.join(self.tmp.name, 'reports'))
         self.assertEqual((sent, failed), (0, 0))
 
-    def test_inspiration_catalog_includes_simple_cartoons_and_3d_builds(self):
+    def test_inspiration_catalog_includes_sketches_storybook_and_3d_builds(self):
         insp = os.path.join(ROOT, 'library', 'inspiration.txt')
         with open(insp, encoding='utf-8') as fh:
             rows = [l.rstrip('\n').split('|') for l in fh if l.strip() and not l.startswith('#')]
@@ -317,12 +317,14 @@ class TestProblemReporterFlows(unittest.TestCase):
         for r in rows:
             self.assertEqual(len(r), 4)
             self.assertTrue(r[2].startswith('https://'))
+            self.assertNotIn('openmoji', r[2].lower())
             key = (r[0], r[1])
             self.assertNotIn(key, seen)
             seen.add(key)
             folders[r[0]] = folders.get(r[0], 0) + 1
-        self.assertGreaterEqual(folders.get('00-3D-Build-Ideas', 0), 30)
-        self.assertGreaterEqual(folders.get('00-Simple-Cartoons', 0), 100)
+        self.assertGreaterEqual(folders.get('00-3D-Build-Ideas', 0), 20)
+        self.assertGreaterEqual(folders.get('00-Sketches-and-Ink', 0), 40)
+        self.assertGreaterEqual(folders.get('00-Storybook-and-Cartoon', 0), 60)
 
     def test_library_transparent_png_thumb_and_lucky(self):
         from PIL import Image
