@@ -303,6 +303,15 @@ MON=$(grep -l '^connected' /sys/class/drm/card*-*/status 2>/dev/null | head -n 1
 [ -n "$MON" ] || MON=eDP-1
 mkdir -p /usr/local/share/gnome-kiosk
 sed "s/MONITOR/$MON/" "$(dirname "$0")/dock/window-config.ini" > /usr/local/share/gnome-kiosk/window-config.ini
+# Allow the dock's Power button (Sleep / Restart / Shut down) to work even with session inhibitors or admin SSH active.
+mkdir -p /etc/polkit-1/rules.d
+cat > /etc/polkit-1/rules.d/90-artkit-power.rules <<EOF
+polkit.addRule(function(action, subject) {
+  if (subject.user === "$KID" && /^org\.freedesktop\.login1\.(power-off|reboot|suspend)/.test(action.id)) {
+    return polkit.Result.YES;
+  }
+});
+EOF
 
 # 14. Daily page for the family at 21:00. The backup (60-backup.sh) needs the Tresorit installer: manual step i.
 step 14 "Daily summary job"

@@ -30,6 +30,8 @@ button.running { color: #e8e8ec; background-image: linear-gradient(#d9a441, #d9a
 button.front { color: #ffffff; background-color: #34343a; }
 @keyframes pulse { from { opacity: 1; } to { opacity: 0.4; } }
 button.opening { color: #ffffff; animation: pulse 0.7s ease-in-out infinite alternate; }
+button.power { min-width: 56px; padding: 0 14px; font-size: 20px; }
+button.danger { color: #ff8a80; }
 label.status { color: #8e8e95; font-size: 16px; margin: 0 16px; }
 """
 NARROW = b"button { min-width: 0; padding: 0 10px; margin: 12px 2px; } label.status { font-size: 14px; margin: 0 6px; }"
@@ -285,6 +287,46 @@ def on_activate(app):
     backup = Gtk.Label(css_classes=['status'])
     box.append(battery)
     box.append(backup)
+
+    # 2-tap inline power bar (works in the 80px dock with no Wayland popover clipping).
+    power_btn = Gtk.Button(label='⏻', css_classes=['power'])
+    power_bar = Gtk.Box(spacing=0, visible=False)
+    hide_id = [0]
+
+    def close_power(*_):
+        if hide_id[0]:
+            GLib.source_remove(hide_id[0])
+            hide_id[0] = 0
+        power_bar.set_visible(False)
+        power_btn.set_visible(True)
+        battery.set_visible(True)
+        backup.set_visible(True)
+        return False
+
+    def open_power(*_):
+        power_btn.set_visible(False)
+        battery.set_visible(False)
+        backup.set_visible(False)
+        power_bar.set_visible(True)
+        if hide_id[0]:
+            GLib.source_remove(hide_id[0])
+        hide_id[0] = GLib.timeout_add_seconds(10, close_power)
+
+    def do_power(_, action):
+        close_power()
+        subprocess.Popen(['systemctl', action, '-i', '--no-ask-password'])
+
+    for lbl, act, cls in [('Sleep', 'suspend', ['power']), ('Restart', 'reboot', ['power']),
+                          ('Shut down', 'poweroff', ['power', 'danger'])]:
+        pb = Gtk.Button(label=lbl, css_classes=cls)
+        pb.connect('clicked', do_power, act)
+        power_bar.append(pb)
+    cancel_btn = Gtk.Button(label='✕', css_classes=['power'])
+    cancel_btn.connect('clicked', close_power)
+    power_bar.append(cancel_btn)
+    power_btn.connect('clicked', open_power)
+    box.append(power_bar)
+    box.append(power_btn)
     try:
         upower = Gio.DBusProxy.new_for_bus_sync(
             Gio.BusType.SYSTEM, Gio.DBusProxyFlags.NONE, None, 'org.freedesktop.UPower',
