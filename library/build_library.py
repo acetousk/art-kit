@@ -8,6 +8,7 @@ Env: LIB_ROOT=<dir> (default /var/lib/art-kit/Library; ~/Library links to it)  C
 Needs: Python 3, pypdfium2 (page images and text), Pillow.
 """
 import glob, os, re, runpy, shutil, ssl, sys, threading, urllib.request, zipfile
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor, as_completed
 from html.parser import HTMLParser
 from urllib.error import HTTPError
 from urllib.parse import urljoin, urlsplit
@@ -38,6 +39,9 @@ def col(r, i):
 
 def get(url, dst, dry=False, tick=None):
     """Download once into dst. Resume a cut download from dst.part. True if dst is there."""
+    if not url or not url.startswith(('http://', 'https://')):
+        print('download failed: invalid url %r' % (url,))
+        return False
     if os.path.isfile(dst) and os.path.getsize(dst):
         return True
     if dry:
@@ -213,11 +217,11 @@ def render(pdf, out, pages, remove, tick=None):
             continue
         png, txt = os.path.join(out, 'page-%03d.png' % p), os.path.join(out, 'page-%03d.txt' % p)
         if not (os.path.isfile(png) and os.path.getsize(png)) or not os.path.exists(txt):
+            img = None
             with PDFIUM:  # one page at a time: the thumbnails can go in between
                 page = doc[p - 1]
                 if not (os.path.isfile(png) and os.path.getsize(png)):
-                    page.render(scale=120 / 72).to_pil().save(png + '.tmp', 'PNG')
-                    os.replace(png + '.tmp', png)
+                    img = page.render(scale=120 / 72).to_pil()
                 if not os.path.exists(txt):
                     tp = page.get_textpage()
                     with open(txt + '.tmp', 'w', encoding='utf-8') as f:
@@ -225,6 +229,9 @@ def render(pdf, out, pages, remove, tick=None):
                     os.replace(txt + '.tmp', txt)
                     tp.close()
                 page.close()
+            if img is not None:
+                img.save(png + '.tmp', 'PNG', compress_level=1)
+                os.replace(png + '.tmp', png)
         size += os.path.getsize(png)
         if tick:
             tick(p - first + 1, last - first + 1, size)
@@ -233,6 +240,19 @@ def render(pdf, out, pages, remove, tick=None):
     for p in remove:  # removed pages never stay
         for f in glob.glob(os.path.join(out, 'page-%03d.*' % int(p))):
             os.remove(f)
+    return size
+
+
+def _render_book(item):
+    """Render one book in a worker process (all CPU cores)."""
+    name, pdf, out, pg, remove = item
+    os.makedirs(out, exist_ok=True)
+    try:
+        return name, render(pdf, out, pg, remove), None
+    except Exception as e:
+        if os.path.exists(pdf):
+            os.remove(pdf)
+        return name, 0, str(e)
 
 
 def unzip(z, d, dry=False):
@@ -319,59 +339,111 @@ def build(lib, cache, kit=KIT, dry=False, only='.', blender_src='/tmp/books/blen
     L = lambda f: rows(os.path.join(here, f), only) if os.path.exists(os.path.join(here, f)) else []
     books, insp, eps, pages = L('books.txt'), L('inspiration.txt'), L('revoy.txt'), L('revoy-pages.txt')
     total, state = len(books) + len(insp) + len(eps) + len(pages) + 6, {'done': 0, 'bytes': 0, 'now': 0}
+    lock, in_flight = threading.Lock(), {}
 
     def step(text, part=0.0):  # part: how far the current step is (0..1)
         if progress:
-            progress(state['done'] + part, total, text, (state['bytes'] + state['now']) >> 20)
+            with lock:
+                progress(state['done'] + part, total, text, (state['bytes'] + state['now']) >> 20)
 
     def done():
-        state['done'] += 1
-        step('')
+        with lock:
+            state['done'] += 1
+            if progress:
+                progress(state['done'], total, '', (state['bytes'] + state['now']) >> 20)
 
     def fetch(url, dst, text=''):  # get(), and count the MB (also of files that are there from an earlier run)
-        ok = get(url, dst, dry, lambda n: state.update(now=n) or step('%s (%d MB)' % (text, n >> 20) if text else ''))
-        state['now'] = 0
-        state['bytes'] += os.path.getsize(dst) if ok and not dry else 0
+        def on_bytes(n):
+            with lock:
+                in_flight[dst] = n
+                state['now'] = sum(in_flight.values())
+                if progress:
+                    progress(state['done'], total, '%s (%d MB)' % (text, n >> 20) if text else '', (state['bytes'] + state['now']) >> 20)
+        ok = get(url, dst, dry, on_bytes)
+        with lock:
+            in_flight.pop(dst, None)
+            state['now'] = sum(in_flight.values())
+            state['bytes'] += os.path.getsize(dst) if ok and not dry else 0
         return ok
     if not dry:
         os.makedirs(lib, exist_ok=True)
         os.makedirs(cache, exist_ok=True)
 
-    # 0. Check every book URL (HTTP 200 after redirects).
-    if check:
+    # 0. Check every book URL (HTTP 200 after redirects), in parallel.
+    if check and books:
         print('== URL check (books.txt)')
-        for r in books:
+        def head(r):
             try:
                 with urllib.request.urlopen(urllib.request.Request(col(r, 2), method='HEAD', headers={'User-Agent': UA}), timeout=30) as x:
-                    code = x.status
+                    return x.status, col(r, 1)
             except HTTPError as e:
-                code = e.code
+                return e.code, col(r, 1)
             except OSError:
-                code = '000'
-            print(code, col(r, 1))
+                return '000', col(r, 1)
+        with ThreadPoolExecutor(max_workers=min(16, len(books))) as pool:
+            for code, name in pool.map(head, books):
+                print(code, name)
 
     # 1. Books/<name>/page-NNN.png + page-NNN.txt (NNN = PDF page number).
-    for i, r in enumerate(books):
-        name, url, pg, remove = col(r, 1), col(r, 2), col(r, 3), col(r, 4).split()
-        text = 'Book %d of %d: %s' % (i + 1, len(books), name.replace('-', ' '))
-        pdf, out = os.path.join(cache, name + '.pdf'), os.path.join(lib, 'Books', name)
-        step(text)
-        if not fetch(url, pdf, text):
-            print('skip %s (download failed)' % name)
-            todo.append('book ' + name)
-        elif dry:
-            print('+ render %s pages=%s remove=[%s]' % (name, pg, ' '.join(remove)))
+    if dry:
+        for i, r in enumerate(books):
+            name, url, pg, remove = col(r, 1), col(r, 2), col(r, 3), col(r, 4).split()
+            pdf = os.path.join(cache, name + '.pdf')
+            if fetch(url, pdf):
+                print('+ render %s pages=%s remove=[%s]' % (name, pg, ' '.join(remove)))
+            done()
+    elif books:
+        # 1a. Download all PDFs in parallel to saturate network.
+        ready, dl_done = [], [0]
+        def dl_book(r):
+            name, url, pg, remove = col(r, 1), col(r, 2), col(r, 3), col(r, 4).split()
+            pdf, out = os.path.join(cache, name + '.pdf'), os.path.join(lib, 'Books', name)
+            ok = fetch(url, pdf, 'Downloading %s' % name.replace('-', ' '))
+            with lock:
+                dl_done[0] += 1
+            step('Downloaded %d of %d books: %s' % (dl_done[0], len(books), name.replace('-', ' ')))
+            return (name, pdf, out, pg, remove) if ok else (name, None, out, pg, remove)
+        with ThreadPoolExecutor(max_workers=min(8, len(books))) as pool:
+            for item in pool.map(dl_book, books):
+                if item[1] is None:
+                    print('skip %s (download failed)' % item[0])
+                    todo.append('book ' + item[0])
+                    done()
+                else:
+                    ready.append(item)
+        # 1b. Render PDFs across all CPU cores (in-process fallback for frozen desktop app or single book).
+        cpus = os.cpu_count() or 1
+        if ready and cpus > 1 and len(ready) > 1 and not getattr(sys, 'frozen', False):
+            workers = min(cpus, len(ready), 8)
+            step('Rendering %d books on %d CPU cores' % (len(ready), workers))
+            with ProcessPoolExecutor(max_workers=workers) as pool:
+                futs = [pool.submit(_render_book, item) for item in ready]
+                rendered = 0
+                for fut in as_completed(futs):
+                    name, sz, err = fut.result()
+                    rendered += 1
+                    if err:
+                        print('skip %s (bad PDF: %s); it downloads again at the next run' % (name, err))
+                        todo.append('book ' + name)
+                    else:
+                        with lock:
+                            state['bytes'] += sz
+                    step('Rendered %d of %d books: %s' % (rendered, len(ready), name.replace('-', ' ')))
+                    done()
         else:
-            os.makedirs(out, exist_ok=True)
-            try:
-                render(pdf, out, pg, remove, lambda a, b, n: state.update(now=n) or step('%s (page %d of %d)' % (text, a, b), a / b))
-            except Exception as e:  # a bad PDF in the cache: remove it, go on with the next book
-                print('skip %s (bad PDF: %s); it downloads again at the next run' % (name, e))
-                os.remove(pdf)
-                todo.append('book ' + name)
-            state['bytes'] += state['now']
-            state['now'] = 0
-        done()
+            for i, (name, pdf, out, pg, remove) in enumerate(ready):
+                text = 'Book %d of %d: %s' % (i + 1, len(ready), name.replace('-', ' '))
+                step(text)
+                os.makedirs(out, exist_ok=True)
+                try:
+                    sz = render(pdf, out, pg, remove, lambda a, b, n: step('%s (page %d of %d)' % (text, a, b), a / b))
+                    with lock:
+                        state['bytes'] += sz
+                except Exception as e:
+                    print('skip %s (bad PDF: %s); it downloads again at the next run' % (name, e))
+                    os.remove(pdf)
+                    todo.append('book ' + name)
+                done()
 
     # 2. Manuals.
     step('Krita Manual')
@@ -397,46 +469,70 @@ def build(lib, cache, kit=KIT, dry=False, only='.', blender_src='/tmp/books/blen
         todo.append('Blender Manual')
     done()
 
-    # 3. Inspiration/<collection>/<file> + Inspiration/CREDITS.txt
-    for i, r in enumerate(insp):
-        step('Picture %d of %d' % (i + 1, len(insp)))
-        if not fetch(col(r, 2), os.path.join(lib, 'Inspiration', col(r, 0), col(r, 1))):
-            print('skip %s' % col(r, 1))
-            todo.append('picture ' + col(r, 1))
-        done()
+    # 3. Inspiration/<collection>/<file> + Inspiration/CREDITS.txt (parallel downloads)
+    if dry:
+        for i, r in enumerate(insp):
+            fetch(col(r, 2), os.path.join(lib, 'Inspiration', col(r, 0), col(r, 1)))
+            done()
+    elif insp:
+        pic_done = [0]
+        def dl_pic(r):
+            ok = fetch(col(r, 2), os.path.join(lib, 'Inspiration', col(r, 0), col(r, 1)))
+            with lock:
+                pic_done[0] += 1
+                n = pic_done[0]
+                if not ok:
+                    print('skip %s' % col(r, 1))
+                    todo.append('picture ' + col(r, 1))
+            step('Picture %d of %d' % (n, len(insp)))
+            done()
+        with ThreadPoolExecutor(max_workers=min(16, len(insp))) as pool:
+            list(pool.map(dl_pic, insp))
     if not dry:
         os.makedirs(os.path.join(lib, 'Inspiration'), exist_ok=True)
         # Same columns as inspiration.txt (folder|file|url|credit): make-index.py reads this file.
         with open(os.path.join(lib, 'Inspiration', 'CREDITS.txt'), 'w', encoding='utf-8') as f:
             f.writelines('|'.join(r) + '\n' for r in insp)
 
-    # 4. Painting: Pepper&Carrot .kra sources (David Revoy, CC BY 4.0) and his brush bundle (CC0).
+    # 4. Painting: Pepper&Carrot .kra sources (David Revoy, CC BY 4.0) and his brush bundle (CC0), in parallel.
     pc = os.path.join(lib, 'Painting', 'Pepper-and-Carrot')
-    for i, r in enumerate(eps):
-        ep, text = col(r, 0), 'Pepper&Carrot %d of %d' % (i + 1, len(eps))
-        step(text)
-        if fetch(col(r, 1), os.path.join(cache, ep + '.zip'), text):
-            if not glob.glob(os.path.join(pc, ep, '*.kra')) and not unzip(os.path.join(cache, ep + '.zip'), os.path.join(pc, ep), dry):
-                todo.append(ep)
-        else:
-            print('skip %s' % ep)
-            todo.append(ep)
-        done()
     br, brd = 'https://www.peppercarrot.com/extras/resources/deevad-bundle_25.01.zip', os.path.join(lib, 'Painting', 'Brushes')  # from davidrevoy.com/article1060
-    step('Brushes')
-    if fetch(br, os.path.join(cache, 'deevad-bundle_25.01.zip'), 'Brushes'):
-        if not (os.path.isdir(brd) and os.listdir(brd)) and not unzip(os.path.join(cache, 'deevad-bundle_25.01.zip'), brd, dry):
-            todo.append('Brushes')
+    archives = [(col(r, 0), col(r, 1), os.path.join(cache, col(r, 0) + '.zip'), os.path.join(pc, col(r, 0)),
+                 'Pepper&Carrot %d of %d' % (i + 1, len(eps)), True) for i, r in enumerate(eps)] + \
+               [('Brushes', br, os.path.join(cache, 'deevad-bundle_25.01.zip'), brd, 'Brushes', False)]
+    def dl_archive(a):
+        label, url, zpath, dst, text, is_kra = a
+        step(text)
+        if fetch(url, zpath, text):
+            have = bool(glob.glob(os.path.join(dst, '*.kra'))) if is_kra else (os.path.isdir(dst) and bool(os.listdir(dst)))
+            if not have and not unzip(zpath, dst, dry):
+                with lock:
+                    todo.append(label)
+        else:
+            print('skip %s' % label)
+            with lock:
+                todo.append(label)
+        done()
+    if dry:
+        for a in archives:
+            dl_archive(a)
     else:
-        todo.append('Brushes')
-    done()
+        with ThreadPoolExecutor(max_workers=min(8, len(archives))) as pool:
+            list(pool.map(dl_archive, archives))
 
-    # 5. Revoy/<slug>/: offline copies of the pages in revoy-pages.txt (slug|url|title|license).
-    for r in pages:
+    # 5. Revoy/<slug>/: offline copies of the pages in revoy-pages.txt (slug|url|title|license), in parallel.
+    def dl_page(r):
         step('David Revoy: %s' % col(r, 2))
         if not save(col(r, 1), os.path.join(lib, 'Revoy', col(r, 0)), dry):
-            todo.append('Revoy ' + col(r, 0))
+            with lock:
+                todo.append('Revoy ' + col(r, 0))
         done()
+    if dry:
+        for r in pages:
+            dl_page(r)
+    elif pages:
+        with ThreadPoolExecutor(max_workers=min(8, len(pages))) as pool:
+            list(pool.map(dl_page, pages))
 
     # 6. Tutorials, 7. CREDITS.md, 8. search index, 9. owner and modes.
     step('Lessons and search')
