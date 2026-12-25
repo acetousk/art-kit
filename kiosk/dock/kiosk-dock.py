@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
 """Art Kit dock: one bar at the bottom of the screen (GNOME Kiosk places it: window-config.ini).
-Buttons: Krita, Sweet Home 3D, Blender, Library. Right side: battery and backup state.
-A tap starts the app if it does not run (as a systemd user unit: 70-daily.sh counts unit time), then raises it.
+Buttons: Krita, Sweet Home 3D, Blender, Library. Right side: battery, backup state, and 2-tap Power menu.
+A tap starts the app if it is not running (as a systemd user unit: 70-daily.sh counts unit time), then raises it.
 """
-import datetime, json, os, subprocess
+import datetime, json, os, re, subprocess
 import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Gdk', '4.0')
 from gi.repository import Gdk, Gio, GLib, Gtk
 
-HEIGHT = 80  # same as set-height in window-config.ini
+HEIGHT = 80  # logical pixels; matches set-height in window-config.ini
 STATE = '/run/art-kit/backup-state'
-# Label, systemd user unit, X11 window class (a regex for xdotool), start command (None = a service from install.sh).
+# Label, systemd user unit, X11 window class (regex for xdotool), start command (None = service from install.sh).
 # All four apps run on X11 (Xwayland): GNOME Kiosk raises an X11 window when xdotool asks (_NET_ACTIVE_WINDOW).
 APPS = [
     ('Krita', 'krita-kiosk.service', '^krita$', None),
@@ -19,6 +19,9 @@ APPS = [
     ('Blender', 'art-blender.service', '^blender$', ['flatpak', 'run', 'org.blender.Blender']),
     ('Library', 'art-library.service', '^library-app', None),
 ]
+HEAVY = {'krita-kiosk.service', 'art-sweethome3d.service', 'art-blender.service'}
+LIB_APP = APPS[3]
+SPLIT_RATIO = 0.36  # left 36% = Library guide, right 64% = active art app
 # Flat, quiet bar. Running apps get a short warm line under the name; the app in front gets a light pill.
 CSS = b"""
 window, .dock { background: #1e1e20; border-top: 1px solid #2c2c30; }
@@ -37,61 +40,154 @@ label.status { color: #8e8e95; font-size: 16px; margin: 0 16px; }
 NARROW = b"button { min-width: 0; padding: 0 10px; margin: 12px 2px; } label.status { font-size: 14px; margin: 0 6px; }"
 
 
+def mem_total_mb():
+    try:
+        for line in open('/proc/meminfo'):
+            if line.startswith('MemTotal:'):
+                return int(line.split()[1]) // 1024
+    except OSError:
+        pass
+    return 4096
+
+
+LOW_RAM = mem_total_mb() < 2800
+LOGICAL_H = [0]
+
+
+def dock_px(sh):
+    """True dock height in X11 physical pixels (e.g. 160px on a 2x HiDPI Surface, 80px on 1x displays)."""
+    if LOGICAL_H[0] > 0:
+        return max(HEIGHT, round(HEIGHT * sh / LOGICAL_H[0]))
+    return HEIGHT
+
+
 def xdo(*args):
     return subprocess.run(['xdotool'] + list(args), capture_output=True, text=True).stdout.split()
 
 
-def fit(win):
-    """Make an app window fill the screen above the dock (X11 apps ignore the dock's strut)."""
+def is_dialog(win):
+    out = subprocess.run(['xprop', '-id', win, 'WM_TRANSIENT_FOR', '_NET_WM_WINDOW_TYPE'],
+                         capture_output=True, text=True).stdout
+    return 'window id' in out or '_NET_WM_WINDOW_TYPE_DIALOG' in out
+
+
+def geom(win):
     try:
-        sw, sh = map(int, xdo('getdisplaygeometry'))
         g = dict(l.split('=', 1) for l in subprocess.run(['xdotool', 'getwindowgeometry', '--shell', win],
                  capture_output=True, text=True).stdout.split())
-        x, y, w, h = (int(g[k]) for k in ('X', 'Y', 'WIDTH', 'HEIGHT'))
+        return tuple(int(g[k]) for k in ('X', 'Y', 'WIDTH', 'HEIGHT'))
     except (ValueError, KeyError):
+        return None
+
+
+def fit(win, rect=None):
+    """Size a main app window to rect=(x, y, w, h) or full screen above the dock."""
+    try:
+        sw, sh = map(int, xdo('getdisplaygeometry'))
+    except ValueError:
         return
+    g = geom(win)
+    if not g:
+        return
+    x, y, w, h = g
+    tx, ty, tw, th = rect if rect else (0, 0, sw, sh - dock_px(sh))
     hints = subprocess.run(['xprop', '-id', win, '_MOTIF_WM_HINTS'], capture_output=True, text=True).stdout
-    if '0x2, 0x0, 0x0' not in hints:  # no title bar: no close or minimize buttons (apps can turn it back on)
+    if '0x2, 0x0, 0x0' not in hints:  # no title bar: no close or minimize buttons
         subprocess.run(['xprop', '-id', win, '-f', '_MOTIF_WM_HINTS', '32c', '-set', '_MOTIF_WM_HINTS', '2, 0, 0, 0, 0'])
         x = -1  # size it again: the frame changed
-    if (x, y, w, h) != (0, 0, sw, sh - HEIGHT):
+    if (x, y, w, h) != (tx, ty, tw, th):
         xdo('windowstate', '--remove', 'FULLSCREEN', win)
         xdo('windowstate', '--remove', 'MAXIMIZED_VERT', win)
         xdo('windowstate', '--remove', 'MAXIMIZED_HORZ', win)
-        xdo('windowmove', win, '0', '0')
-        xdo('windowsize', win, str(sw), str(sh - HEIGHT))
+        xdo('windowmove', win, str(tx), str(ty))
+        xdo('windowsize', win, str(tw), str(th))
+
+
+def split_rects():
+    """(left_guide_rect, right_app_rect) in X11 pixels above the dock."""
+    sw, sh = map(int, xdo('getdisplaygeometry'))
+    uh = sh - dock_px(sh)
+    lw = round(sw * SPLIT_RATIO)
+    return (0, 0, lw, uh), (lw, 0, sw - lw, uh)
+
+
+def clamp_dialog(win):
+    """Keep modal/tool dialogs (Create New Document, Save, etc.) completely above the dock."""
+    try:
+        sw, sh = map(int, xdo('getdisplaygeometry'))
+    except ValueError:
+        return
+    g = geom(win)
+    if not g:
+        return
+    x, y, w, h = g
+    usable_h = sh - dock_px(sh) - 16
+    usable_w = sw - 32
+    new_w = min(w, usable_w)
+    new_h = min(h, usable_h)
+    new_x = max(16, min(x, sw - new_w - 16))
+    new_y = max(16, min(y, usable_h - new_h))
+    if (new_x, new_y, new_w, new_h) != (x, y, w, h):
+        xdo('windowstate', '--remove', 'FULLSCREEN', win)
+        xdo('windowstate', '--remove', 'MAXIMIZED_VERT', win)
+        xdo('windowstate', '--remove', 'MAXIMIZED_HORZ', win)
+        xdo('windowsize', win, str(new_w), str(new_h))
+        xdo('windowmove', win, str(new_x), str(new_y))
 
 
 def windows(wmclass):
-    """The visible windows of the app, biggest first."""
+    """The visible top-level windows of the app, biggest first."""
     out = []
-    # Only top-level windows that the window manager manages (Java apps also have big inner windows).
     managed = {str(int(l.split()[0], 16)) for l in subprocess.run(['wmctrl', '-l'], capture_output=True,
                text=True).stdout.splitlines() if l.strip()}
     for win in xdo('search', '--onlyvisible', '--class', wmclass):
         if win not in managed:
             continue
-        try:
-            g = dict(l.split('=', 1) for l in subprocess.run(['xdotool', 'getwindowgeometry', '--shell', win],
-                     capture_output=True, text=True).stdout.split())
-            a = int(g['WIDTH']) * int(g['HEIGHT'])
-        except (ValueError, KeyError):
-            continue
-        out.append((a, win))
-    return [w for a, w in sorted(out, reverse=True)]
+        g = geom(win)
+        if g:
+            out.append((g[2] * g[3], win))
+    return [w for _, w in sorted(out, reverse=True)]
 
 
-def main_window(wmclass):
-    """The biggest visible window of the app (not a dialog or a helper window)."""
-    return (windows(wmclass) or [None])[0]
+def rect_for(wmclass):
+    if not split_on[0]:
+        return None
+    try:
+        left, right = split_rects()
+    except ValueError:
+        return None
+    return left if wmclass == LIB_APP[2] else right
 
 
 def raise_app(wmclass):
-    win = main_window(wmclass)
-    if win:
-        fit(win)
-        xdo('windowactivate', win)
-    return win
+    wins = windows(wmclass)
+    if not wins:
+        return None
+    mains = [w for w in wins if not is_dialog(w)]
+    dlgs = [w for w in wins if is_dialog(w)]
+    rect = rect_for(wmclass)
+    for w in mains:
+        fit(w, rect)
+        xdo('windowactivate', w)
+    for w in dlgs:
+        clamp_dialog(w)
+        xdo('windowactivate', w)
+    return (dlgs or mains)[0]
+
+
+def apply_split():
+    """Place Library on the left 36% and the current art app on the right 64%."""
+    if not split_on[0]:
+        return
+    art = current_art[0]
+    if not running(LIB_APP[1]):
+        start(LIB_APP)
+    else:
+        raise_app(LIB_APP[2])
+    if not running(art[1]):
+        start(art)
+    else:
+        raise_app(art[2])
 
 
 def state(unit):
@@ -99,7 +195,6 @@ def state(unit):
 
 
 def running(unit):
-    """Also while it starts or quits: never two heavy apps at the same time."""
     return state(unit) not in ('inactive', 'failed', '')
 
 
@@ -109,24 +204,23 @@ def start(app):
         subprocess.Popen(['systemd-run', '--user', '--quiet', '--collect', '--unit=' + unit] + cmd)
     else:
         subprocess.Popen(['systemctl', '--user', 'start', unit])
-    # Raise it when its window shows: try every 0.5 s for 2 min. Then its button stops saying "Opening…".
     opening[0] = app
     last_start[0] = GLib.get_monotonic_time()
     deadline[0] = GLib.get_monotonic_time() + 120_000_000
 
     def wait():
+        if opening[0] is not app:
+            return False
         if raise_app(wmclass) or GLib.get_monotonic_time() > deadline[0]:
             opening[0] = None
             return False
         return True
-    GLib.timeout_add(500, wait)
+    GLib.timeout_add(400, wait)
 
 
-def close(app):
-    """Ask the app to close, like the window's close button: it shows its own "Save changes?" dialog.
-    All its main windows (Krita can have two), not dialogs: a dialog belongs to a window (WM_TRANSIENT_FOR)."""
-    wins = [w for w in windows(app[2]) if 'window id' not in
-            subprocess.run(['xprop', '-id', w, 'WM_TRANSIENT_FOR'], capture_output=True, text=True).stdout]
+def close_heavy(app):
+    """On <= 2 GB devices, politely ask another heavy app to close."""
+    wins = [w for w in windows(app[2]) if not is_dialog(w)]
     for win in wins:
         subprocess.run(['wmctrl', '-ic', hex(int(win))])
     if not wins:
@@ -134,45 +228,53 @@ def close(app):
 
 
 def show(button, app):
-    """One app at a time (less memory): close the open app, then start the one she tapped.
-    The open app may ask "Save changes?". If she cancels, it stays open; a new tap asks again.
-    The button says "Opening…" only when the app starts, so a cancel leaves no stale label."""
-    if busy():
-        return  # one start at a time: systemd may not know the new unit yet, so wait until its window shows
+    """Switch to the tapped app immediately. Never closes Library or blocks behind a modal dialog."""
+    if app is LIB_APP and button is not None:
+        split_on[0] = False  # tapping Library directly shows it full-screen
+    elif app[1] in HEAVY:
+        current_art[0] = app
     if app is not APPS[0]:
-        drop(KRITA_FILE)  # a picture for Krita: only for a switch to Krita
+        drop(KRITA_FILE)
+    switching[0] = None
     if running(app[1]):
-        switching[0] = None
-        raise_app(app[2])
+        opening[0] = None
+        if split_on[0] and app[1] in HEAVY:
+            apply_split()
+        else:
+            raise_app(app[2])
         return
-    for a in APPS:
-        if a is not app and running(a[1]):
-            close(a)
-    waiting = switching[0] is not None
-    switching[0] = app
-    give_up[0] = GLib.get_monotonic_time() + 300_000_000  # time to answer "Save changes?"
-    if waiting:
-        return  # the step below is already waiting; it now starts this app
+    # Only close other heavy apps on very low RAM (< 2.8 GB), and never wait more than 3 seconds.
+    if LOW_RAM and app[1] in HEAVY:
+        others = [a for a in APPS if a is not app and a[1] in HEAVY and running(a[1])]
+        for a in others:
+            close_heavy(a)
+        if others:
+            switching[0] = app
+            give_up[0] = GLib.get_monotonic_time() + 3_000_000
+            def step():
+                target = switching[0]
+                if target is None:
+                    return False
+                if any(running(a[1]) for a in others) and GLib.get_monotonic_time() < give_up[0]:
+                    return True
+                switching[0] = None
+                start(target)
+                return False
+            GLib.timeout_add(300, step)
+            return
+    start(app)
 
-    def step():
-        target = switching[0]
-        if target is None:
-            return False
-        if any(running(a[1]) for a in APPS if a is not target):  # wait until it quits (a big save can take long)
-            if GLib.get_monotonic_time() < give_up[0]:
-                return True
-            switching[0] = opening[0] = None
-            drop(KRITA_FILE)
-            return False
-        switching[0] = None
-        start(target)
-        return False
-    GLib.timeout_add(500, step)
+
+def toggle_split(button=None):
+    """Show or hide the Library guide side-by-side with the active art app."""
+    split_on[0] = not split_on[0]
+    if split_on[0]:
+        apply_split()
+    else:
+        raise_app(current_art[0][2])
 
 
 give_up = [0]
-def busy():
-    return opening[0] and (running(opening[0][1]) or GLib.get_monotonic_time() - last_start[0] < 10_000_000)
 
 
 def drop(path):
@@ -183,35 +285,36 @@ def drop(path):
 
 
 def on_request(monitor, f, other, event):
-    """The Library asks: open a file in Krita (one app at a time, so the dock does it)."""
+    """The Library asks: open a file in Krita."""
     if event not in (Gio.FileMonitorEvent.CREATED, Gio.FileMonitorEvent.CHANGES_DONE_HINT,
                      Gio.FileMonitorEvent.MOVED_IN, Gio.FileMonitorEvent.RENAMED) or not os.path.exists(REQUEST):
         return
     try:
-        os.replace(REQUEST, REQUEST + '.taken')  # take it first: a newer request then stays for the next event
+        os.replace(REQUEST, REQUEST + '.taken')
         req = json.load(open(REQUEST + '.taken'))
     except (OSError, ValueError):
         return
     krita = APPS[0]
-    if busy():  # an app starts now: the dock ignores this, she taps Open in Krita again
-        return drop(REQUEST + '.taken')
-    if state(krita[1]) == 'active' and not switching[0]:  # not while the dock closes it (a new Krita would start)
-        subprocess.Popen(['krita', req['file']], env=dict(os.environ, QT_QPA_PLATFORM='xcb'))  # goes to the open Krita
+    if state(krita[1]) == 'active':
+        subprocess.Popen(['/opt/art-kit/dock/krita-open', req['file']], env=dict(os.environ, QT_QPA_PLATFORM='xcb'))
         raise_app(krita[2])
     else:
-        with open(KRITA_FILE, 'w') as fh:  # krita-open (the service) opens it
+        with open(KRITA_FILE, 'w') as fh:
             fh.write(req['file'])
         show(None, krita)
-    drop(REQUEST + '.taken')  # done: a .taken file at start means the dock stopped before this line
+    drop(REQUEST + '.taken')
 
 
 RUNDIR = os.path.join(GLib.get_user_runtime_dir(), 'art-kit')
 REQUEST = os.path.join(RUNDIR, 'request.json')
 KRITA_FILE = os.path.join(RUNDIR, 'krita-file')
-switching = [None]  # the app the dock is switching to
-opening = [None]  # the app that starts now: its button says "Opening…" until its window shows
+switching = [None]
+opening = [None]
 last_start = [0]
 deadline = [0]
+split_on = [False]
+current_art = [APPS[0]]
+split_btn_ref = [None]
 
 
 def front_class():
@@ -220,22 +323,50 @@ def front_class():
 
 
 def mark(buttons):
-    """Show which apps run and which one is in front."""
-    import re
-    if (not switching[0] and GLib.get_monotonic_time() - last_start[0] > 10_000_000
+    """Show which apps run and which one is in front; keep main windows and dialogs above the dock."""
+    if (not switching[0] and not opening[0] and GLib.get_monotonic_time() - last_start[0] > 10_000_000
             and not any(running(a[1]) for a in APPS)):
         show(None, APPS[0])  # she quit the last app: open Krita again
     front = front_class()
     active = (xdo('getactivewindow') or [None])[0]
     for b, (label, unit, wmclass, cmd) in buttons:
-        if active and re.search(wmclass, front) and main_window(wmclass) == active:
-            fit(active)  # main windows that resize themselves go back above the dock; dialogs stay as they are
+        if split_on[0] and (wmclass == LIB_APP[2] or wmclass == current_art[0][2]):
+            for w in windows(wmclass):
+                if is_dialog(w):
+                    clamp_dialog(w)
+                else:
+                    fit(w, rect_for(wmclass))
+        elif active and re.search(wmclass, front):
+            if is_dialog(active):
+                clamp_dialog(active)
+            else:
+                fit(active)
         on = subprocess.run(['systemctl', '--user', '-q', 'is-active', unit]).returncode == 0
         (b.add_css_class if on else b.remove_css_class)('running')
-        (b.add_css_class if on and re.search(wmclass, front) else b.remove_css_class)('front')
+        is_front = on and (re.search(wmclass, front) or (split_on[0] and wmclass in (LIB_APP[2], current_art[0][2])))
+        (b.add_css_class if is_front else b.remove_css_class)('front')
         b.set_label('Opening…' if opening[0] and opening[0][0] == label else label)
         (b.add_css_class if opening[0] and opening[0][0] == label else b.remove_css_class)('opening')
+    if split_btn_ref[0] is not None:
+        (split_btn_ref[0].add_css_class if split_on[0] else split_btn_ref[0].remove_css_class)('front')
+        split_btn_ref[0].set_label('Hide Guide' if split_on[0] else '◫ Guide')
     return True
+
+
+def wire_tap(btn, fn, *args):
+    """Respond to mouse, finger touch, AND Surface Pen / Wacom stylus taps on GTK4 Wayland."""
+    last = [0]
+    def fire(*_):
+        now = GLib.get_monotonic_time()
+        if now - last[0] < 350_000:
+            return
+        last[0] = now
+        fn(btn, *args)
+    btn.connect('clicked', fire)
+    if hasattr(Gtk, 'GestureStylus'):
+        gs = Gtk.GestureStylus.new()
+        gs.connect('down', lambda *_: fire())
+        btn.add_controller(gs)
 
 
 def ago(t):
@@ -249,7 +380,7 @@ def backup_text():
         if word == 'ok':
             return '✓ Backed up ' + ago(datetime.datetime.fromisoformat(when))
         if word == 'sync':
-            return '↻ Syncing'  # files still go up
+            return '↻ Syncing'
     except (OSError, ValueError):
         pass
     return '✗ Not backed up'
@@ -270,7 +401,9 @@ def on_activate(app):
         return
     provider = Gtk.CssProvider()
     mon = Gdk.Display.get_default().get_monitors().get_item(0)
-    provider.load_from_data(CSS + (NARROW if mon and mon.get_geometry().width < 1200 else b''))  # portrait: all fits
+    if mon:
+        LOGICAL_H[0] = mon.get_geometry().height
+    provider.load_from_data(CSS + (NARROW if mon and mon.get_geometry().width < 1200 else b''))
     Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), provider,
                                               Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
     box = Gtk.Box(spacing=0)
@@ -278,10 +411,19 @@ def on_activate(app):
     buttons = []
     for a in APPS:
         b = Gtk.Button(label=a[0])
-        b.connect('clicked', show, a)
-        b.connect('clicked', lambda *x: GLib.timeout_add(800, lambda: mark(buttons) and False))
+        def on_app_tap(btn, target):
+            show(btn, target)
+            GLib.timeout_add(300, lambda: mark(buttons) and False)
+        wire_tap(b, on_app_tap, a)
         box.append(b)
         buttons.append((b, a))
+    split_btn = Gtk.Button(label='◫ Guide')
+    split_btn_ref[0] = split_btn
+    def on_split_tap(btn):
+        toggle_split(btn)
+        GLib.timeout_add(300, lambda: mark(buttons) and False)
+    wire_tap(split_btn, on_split_tap)
+    box.append(split_btn)
     box.append(Gtk.Box(hexpand=True))
     battery = Gtk.Label(css_classes=['status'])
     backup = Gtk.Label(css_classes=['status'])
@@ -319,17 +461,18 @@ def on_activate(app):
     for lbl, act, cls in [('Sleep', 'suspend', ['power']), ('Restart', 'reboot', ['power']),
                           ('Shut down', 'poweroff', ['power', 'danger'])]:
         pb = Gtk.Button(label=lbl, css_classes=cls)
-        pb.connect('clicked', do_power, act)
+        wire_tap(pb, do_power, act)
         power_bar.append(pb)
     cancel_btn = Gtk.Button(label='✕', css_classes=['power'])
-    cancel_btn.connect('clicked', close_power)
+    wire_tap(cancel_btn, close_power)
     power_bar.append(cancel_btn)
-    power_btn.connect('clicked', open_power)
+    wire_tap(power_btn, open_power)
     box.append(power_bar)
     box.append(power_btn)
+
     try:
         upower = Gio.DBusProxy.new_for_bus_sync(
-            Gio.BusType.SYSTEM, Gio.DBusProxyFlags.NONE, None, 'org.freedesktop.UPower',
+            Gio.BusType.SYSTEM, Gio.BusProxyFlags.NONE, None, 'org.freedesktop.UPower',
             '/org/freedesktop/UPower/devices/DisplayDevice', 'org.freedesktop.UPower.Device', None)
         upower.connect('g-properties-changed', lambda *a: battery.set_text(battery_text(upower)))
     except GLib.Error:
@@ -341,19 +484,18 @@ def on_activate(app):
         return True
     update()
     GLib.timeout_add_seconds(60, update)
-    GLib.timeout_add_seconds(2, mark, buttons)  # apps can also close or come to front on their own
+    GLib.timeout_add_seconds(1, mark, buttons)
 
     os.makedirs(RUNDIR, exist_ok=True)
     monitor = Gio.File.new_for_path(RUNDIR).monitor_directory(Gio.FileMonitorFlags.WATCH_MOVES, None)
     monitor.connect('changed', on_request)
-    app.monitor = monitor  # keep it alive
+    app.monitor = monitor
 
     win = Gtk.ApplicationWindow(application=app, title='Dock', decorated=False, resizable=False)
     win.set_default_size(mon.get_geometry().width if mon else 1280, HEIGHT)
     win.set_child(box)
     win.present()
     show(None, APPS[0])  # start with Krita in front
-    # A request from before this start (the dock restarted): do it now.
     if not os.path.exists(REQUEST) and os.path.exists(REQUEST + '.taken'):
         os.replace(REQUEST + '.taken', REQUEST)
     on_request(None, None, None, Gio.FileMonitorEvent.CREATED)

@@ -89,10 +89,16 @@ def on_activate(app, lib):
     view.connect('create', lambda *a: None)               # no new windows
     view.connect('web-process-terminated', lambda v, r: v.load_uri('library://ui/index.html'))
     view.load_uri('library://ui/index.html')
+    try:
+        from gi.repository import Gdk
+        mon = Gdk.Display.get_default().get_monitors().get_item(0)
+        if mon and mon.get_geometry().width >= 2200 and mon.get_scale_factor() == 1:
+            view.set_zoom_level(1.5)
+    except Exception:
+        pass
 
-    win = Gtk.ApplicationWindow(application=app, title='Library')
+    win = Gtk.ApplicationWindow(application=app, title='Library', decorated=False)
     win.set_child(view)
-    win.fullscreen()
     win.present()
 
 

@@ -29,8 +29,10 @@ BV=$(LC_ALL=C flatpak info org.blender.Blender | awk '$1 == "Version:" { split($
 check 'Blender preferences (no Quick Setup)' test -f "/home/$KID/.var/app/org.blender.Blender/config/blender/$BV/config/userpref.blend"
 check 'zram and disk swap' sh -c "swapon --show=NAME --noheadings | grep -q zram && swapon --show=NAME --noheadings | grep -q /var/swapfile"
 check 'Dock window rules' grep -q '^match-class=org.artkit.Dock$' /usr/local/share/gnome-kiosk/window-config.ini
-check 'Dock running' systemctl --user -M "$KID@" -q is-active art-dock.service
-check 'One app running' sh -c "[ \$(systemctl --user -M '$KID@' list-units --state=active --no-legend krita-kiosk.service art-library.service art-sweethome3d.service art-blender.service | wc -l) -eq 1 ]"
+UID_K=$(id -u "$KID")
+kid_ctl() { runuser -u "$KID" -- env XDG_RUNTIME_DIR="/run/user/$UID_K" systemctl --user "$@"; }
+check 'Dock running' kid_ctl -q is-active art-dock.service
+check 'App running' sh -c "runuser -u '$KID' -- env XDG_RUNTIME_DIR='/run/user/$UID_K' systemctl --user list-units --state=active --no-legend krita-kiosk.service art-library.service art-sweethome3d.service art-blender.service | grep -q ."
 check 'Library outside the kid home' sh -c "[ \"\$(readlink /home/$KID/Library)\" = /var/lib/art-kit/Library ] && [ \"\$(stat -c %U /var/lib/art-kit/Library)\" = root ]"
 check 'Library read-only for the kid' sh -c "! runuser -u '$KID' -- touch '/home/$KID/Library/.write-test' 2>/dev/null"
 check 'Library readable for the kid' runuser -u "$KID" -- test -r "/home/$KID/Library/CREDITS.md"
