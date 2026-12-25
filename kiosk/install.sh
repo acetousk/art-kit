@@ -59,8 +59,12 @@ EOF
       as_admin "$login_cmd" || echo "$label skipped (re-run --agents anytime)."
     fi
   done
-  if as_admin "command -v t3 >/dev/null 2>&1" && ask "Start T3 Code (t3 up --headless) for $ADMIN?" y; then
-    as_admin "t3 up --headless" || echo "t3 up skipped (re-run --agents anytime)."
+  if as_admin "command -v t3 >/dev/null 2>&1"; then
+    if as_admin "t3 status 2>/dev/null" | grep -Eq 'Service[[:space:]]+running|T3 Connect[[:space:]]+on'; then
+      echo "T3 Code: already set up."
+    elif ask "Start T3 Code (t3 up --headless) for $ADMIN?" y; then
+      as_admin "t3 up --headless" || echo "t3 up skipped (re-run --agents anytime)."
+    fi
   fi
 }
 
@@ -313,22 +317,21 @@ fi
 step 15 "Passwords and Tailscale SSH"
 if [ -t 0 ] && [ "${NONINTERACTIVE:-0}" != 1 ]; then
   case "$(passwd -S root 2>/dev/null | awk '{print $2}')" in
-    P|PS) ask "Root password already set. Change it?" n && passwd root || true ;;
+    P|PS) echo "Root password: already set." ;;
     *) echo "Set root password:"; passwd root ;;
   esac
   if [ -s /boot/grub2/user.cfg ]; then
-    ask "GRUB password already set. Change it?" n && grub2-setpassword || true
+    echo "GRUB password: already set."
   else
     echo "Set GRUB password:"
     grub2-setpassword
   fi
   if tailscale ip -4 >/dev/null 2>&1; then
-    echo "Tailscale connected ($(tailscale ip -4 | head -n 1))."
+    echo "Tailscale: connected ($(tailscale ip -4 | head -n 1))."
   else
     echo "Tailscale SSH — scan the QR code on your phone:"
     tailscale up --ssh --qr
   fi
-  echo "Reminder: disable key expiry for '$HOST' in Tailscale."
   if [ -n "${SSH_CONNECTION:-}" ]; then
     setup_agents
   fi
@@ -348,17 +351,17 @@ runuser -u "$ADMIN" -- sudo -n true || { echo "ERROR: passwordless sudo failed f
 case "$(passwd -S "$ADMIN" 2>/dev/null | awk '{print $2}')" in L|LK) ;; *) passwd -l "$ADMIN" ;; esac
 
 echo ""
-echo "Done."
-echo "From your main computer (with your browser and clipboard), finish agent logins & T3 Code:"
-echo "  ssh -t $ADMIN@$HOST 'sudo sh ~/art-kit/kiosk/install.sh --agents'"
+echo "Done. What to do next:"
 if [ "$SURFACE" = yes ]; then
-  echo "Surface reminders after reboot:"
-  echo "  1. Blue MokManager screen: Enroll MOK -> Continue -> Yes -> password: surface -> Reboot."
-  echo "  2. Surface UEFI (Volume Up + Power): Secure Boot -> Microsoft & 3rd-party CA, set UEFI password, turn off USB boot."
+  echo "  1. Reboot (below). On the blue MokManager screen: Enroll MOK -> Continue -> Yes -> password: surface -> Reboot."
+  echo "  2. In Surface UEFI (Volume Up + Power): Secure Boot -> Microsoft & 3rd-party CA, set UEFI password, turn off USB boot."
 else
-  echo "After reboot: enter UEFI, set a UEFI password, and turn off USB boot."
+  echo "  1. Reboot (below). Enter UEFI, set a UEFI password, and turn off USB boot."
 fi
-if [ -t 0 ] && [ "${NONINTERACTIVE:-0}" != 1 ] && ask "Reboot into the kiosk now?" n; then
+echo "  3. In Tailscale admin console: disable key expiry for '$HOST' and set SSH rule to accept for '$ADMIN'."
+echo "  4. From your main computer (browser + clipboard):  ssh -t $ADMIN@$HOST 'sudo sh ~/art-kit/kiosk/install.sh --agents'"
+echo "  5. In T3 Code on your main computer: Settings -> Environments -> Add environment -> SSH -> $ADMIN@$HOST"
+if [ -t 0 ] && [ "${NONINTERACTIVE:-0}" != 1 ] && [ -z "${SSH_CONNECTION:-}" ] && ask "Reboot into the kiosk now?" n; then
   reboot
 fi
 
