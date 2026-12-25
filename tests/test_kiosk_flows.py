@@ -18,7 +18,6 @@ def _load_module(name, path):
 
 shipper = _load_module('art_kit_telemetry', os.path.join(ROOT, 'kiosk', 'art-kit-telemetry.py'))
 reporter = _load_module('art_kit_reporter', os.path.join(ROOT, 'kiosk', 'art-kit-reporter.py'))
-backup_rsync = _load_module('art_kit_backup_rsync', os.path.join(ROOT, 'kiosk', 'art-kit-backup-rsync.py'))
 
 
 def _load_dock_headless():
@@ -246,56 +245,33 @@ class TestProblemReporterFlows(unittest.TestCase):
         self.assertEqual(seen[0][1]['operationId'], rec['id'])
         self.assertEqual(seen[0][2]['api_key'], 'dev-secret')
 
+    def test_fit_ignores_2px_xwayland_jitter(self):
+        dock.LOGICAL_H[0] = 912
+        calls = []
+
+        def fake_xdo(*args):
+            calls.append(args)
+            if args == ('getdisplaygeometry',):
+                return ['2736', '1824']
+            return []
+
+        fake_xprop = types.SimpleNamespace(stdout='_MOTIF_WM_HINTS(MOTIF_WM_HINTS) = 0x2, 0x0, 0x0, 0x0, 0x0')
+        with mock.patch.object(dock, 'xdo', side_effect=fake_xdo), \
+             mock.patch.object(dock, 'geom', return_value=(-1, 0, 2736, 1664)), \
+             mock.patch.object(dock.subprocess, 'run', return_value=fake_xprop):
+            dock.fit('12345')
+        self.assertFalse(any(c[0] in ('windowmove', 'windowsize') for c in calls))
+
+    def test_window_config_separates_dock_and_dialog_classes(self):
+        with open(os.path.join(ROOT, 'kiosk', 'dock', 'window-config.ini'), encoding='utf-8') as fh:
+            ini = fh.read()
+        self.assertIn('match-class=org.artkit.Dock', ini)
+        self.assertIn('match-class=org.artkit.Dialog', ini)
+
     def test_reporter_noop_when_unconfigured(self):
         sent, failed = reporter.process_spool(conf_path=os.path.join(self.tmp.name, 'nope.conf'),
                                               reports_dir=os.path.join(self.tmp.name, 'reports'))
         self.assertEqual((sent, failed), (0, 0))
-
-
-class TestBackupRsyncFlows(unittest.TestCase):
-    """GF-10, BF-08: SSH/rsync backup state transitions and safe no-op when unconfigured."""
-
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-
-    def tearDown(self):
-        self.tmp.cleanup()
-
-    def test_backup_noop_when_unconfigured(self):
-        rc = backup_rsync.run_backup(conf_path=os.path.join(self.tmp.name, 'missing.conf'),
-                                     state_path=os.path.join(self.tmp.name, 'backup-state'))
-        self.assertEqual(rc, 0)
-        self.assertFalse(os.path.exists(os.path.join(self.tmp.name, 'backup-state')))
-
-    def test_backup_updates_state_ok_and_fail(self):
-        src = os.path.join(self.tmp.name, 'kidhome')
-        os.makedirs(src)
-        conf = os.path.join(self.tmp.name, 'backup.conf')
-        state = os.path.join(self.tmp.name, 'backup-state')
-        with open(conf, 'w', encoding='utf-8') as fh:
-            fh.write('BACKUP_DEST=backup@host.example:/backups/kiosk\n'
-                     'BACKUP_SRC=%s\n'
-                     'BACKUP_SSH_KEY=/etc/art-kit/backup_id_ed25519\n' % src)
-        calls = []
-
-        def ok_runner(argv, timeout=300):
-            calls.append(argv)
-            return types.SimpleNamespace(returncode=0, stdout='', stderr='')
-
-        rc = backup_rsync.run_backup(conf_path=conf, state_path=state, runner=ok_runner)
-        self.assertEqual(rc, 0)
-        self.assertTrue(open(state).read().startswith('ok '))
-        self.assertIn('--exclude=Library', calls[0])
-        self.assertIn('/etc/art-kit/backup_id_ed25519', ' '.join(calls[0]))
-
-        def fail_runner(argv, timeout=300):
-            return types.SimpleNamespace(returncode=255, stdout='', stderr='Connection refused')
-
-        rc = backup_rsync.run_backup(conf_path=conf, state_path=state, runner=fail_runner)
-        self.assertEqual(rc, 1)
-        txt = open(state).read()
-        self.assertTrue(txt.startswith('fail '))
-        self.assertIn('Connection refused', txt)
 
 
 if __name__ == '__main__':

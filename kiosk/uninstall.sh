@@ -51,11 +51,10 @@ if command -v flatpak >/dev/null 2>&1; then
   flatpak override --system --reset org.blender.Blender >/dev/null 2>&1 || true
 fi
 systemctl disable --now art-kit-daily.timer dnf5-automatic.timer \
-  art-kit-telemetry.timer art-kit-reporter.path art-kit-reporter.timer art-kit-backup-rsync.timer >/dev/null 2>&1 || true
+  art-kit-telemetry.timer art-kit-reporter.path art-kit-reporter.timer >/dev/null 2>&1 || true
 rm -f /etc/systemd/system/art-kit-daily.timer /etc/systemd/system/art-kit-daily.service /usr/local/sbin/art-kit-daily \
   /etc/systemd/system/art-kit-telemetry.timer /etc/systemd/system/art-kit-telemetry.service /usr/local/sbin/art-kit-telemetry \
-  /etc/systemd/system/art-kit-reporter.path /etc/systemd/system/art-kit-reporter.timer /etc/systemd/system/art-kit-reporter.service /usr/local/sbin/art-kit-reporter \
-  /etc/systemd/system/art-kit-backup-rsync.timer /etc/systemd/system/art-kit-backup-rsync.service /usr/local/sbin/art-kit-backup-rsync
+  /etc/systemd/system/art-kit-reporter.path /etc/systemd/system/art-kit-reporter.timer /etc/systemd/system/art-kit-reporter.service /usr/local/sbin/art-kit-reporter
 rm -rf /var/spool/art-kit
 rm -f /etc/dnf/automatic.conf
 systemctl daemon-reload >/dev/null 2>&1 || true

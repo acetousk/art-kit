@@ -38,6 +38,6 @@ check 'Library read-only for the kid' sh -c "! runuser -u '$KID' -- touch '/home
 check 'Library readable for the kid' runuser -u "$KID" -- test -r "/home/$KID/Library/CREDITS.md"
 check 'Power and Wi-Fi polkit rules installed' sh -c "test -f /etc/polkit-1/rules.d/90-artkit-power.rules && test -f /etc/polkit-1/rules.d/90-artkit-wifi.rules"
 check 'Telemetry and report spool writable by kid' sh -c "test -d /var/spool/art-kit/reports && runuser -u '$KID' -- test -w /var/spool/art-kit/reports"
-check 'Telemetry, report, and backup timers enabled' sh -c "systemctl is-enabled -q art-kit-telemetry.timer && systemctl is-enabled -q art-kit-reporter.path && systemctl is-enabled -q art-kit-reporter.timer && systemctl is-enabled -q art-kit-backup-rsync.timer"
+check 'Telemetry and report shippers enabled' sh -c "systemctl is-enabled -q art-kit-telemetry.timer && systemctl is-enabled -q art-kit-reporter.path && systemctl is-enabled -q art-kit-reporter.timer"
 check 'Unit tests pass' python3 -m unittest discover -s "$(dirname "$0")/../tests" -q
 exit "$failed"

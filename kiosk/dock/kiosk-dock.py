@@ -108,7 +108,7 @@ def fit(win, rect=None):
     if '0x2, 0x0, 0x0' not in hints:  # no title bar: no close or minimize buttons
         subprocess.run(['xprop', '-id', win, '-f', '_MOTIF_WM_HINTS', '32c', '-set', '_MOTIF_WM_HINTS', '2, 0, 0, 0, 0'])
         x = -1  # size it again: the frame changed
-    if (x, y, w, h) != (tx, ty, tw, th):
+    if abs(x - tx) > 2 or abs(y - ty) > 2 or abs(w - tw) > 2 or abs(h - th) > 2:
         xdo('windowstate', '--remove', 'FULLSCREEN', win)
         xdo('windowstate', '--remove', 'MAXIMIZED_VERT', win)
         xdo('windowstate', '--remove', 'MAXIMIZED_HORZ', win)
@@ -506,6 +506,7 @@ def open_wifi_dialog(app, on_status_change):
     root.append(scroll)
 
     selected_ssid = ['']
+    scanning = [False]
 
     def close_dialog(*_):
         telemetry.emit('dock', 'wifi_close', code='A16')
@@ -580,6 +581,9 @@ def open_wifi_dialog(app, on_status_change):
             list_box.append(row_btn)
 
     def refresh(_=None, rescan=True):
+        if scanning[0]:
+            return
+        scanning[0] = True
         pw_box.set_visible(False)
         status.set_text('Scanning for Wi-Fi networks…')
         t0 = time.monotonic()
@@ -597,6 +601,7 @@ def open_wifi_dialog(app, on_status_change):
                            duration_ms=(time.monotonic() - t0) * 1000, code='A08' if rescan else None)
 
             def done():
+                scanning[0] = False
                 if app._wifi_win is win:
                     populate(nets)
                 return False
@@ -749,8 +754,15 @@ def on_activate(app):
 
     wifi_btn = Gtk.Button(label=wifi_status_label(), css_classes=['tool'])
     report_btn = Gtk.Button(label='Report', css_classes=['tool'])
-    wire_tap(wifi_btn, lambda *_: open_wifi_dialog(app, lambda: wifi_btn.set_label(wifi_status_label())), control_key='wifi')
-    wire_tap(report_btn, lambda *_: open_report_dialog(app), control_key='report')
+
+    def launch_dialog(flag):
+        # Launch as a separate GTK app (org.artkit.Dialog) so GNOME Kiosk's [dock] rule
+        # (match-class=org.artkit.Dock, height=80) never squashes dialogs into the 80px bottom bar.
+        subprocess.Popen([sys.executable, os.path.abspath(__file__), flag])
+        GLib.timeout_add_seconds(2, lambda: (wifi_btn.set_label(wifi_status_label()), False)[1])
+
+    wire_tap(wifi_btn, lambda *_: launch_dialog('--wifi'), control_key='wifi')
+    wire_tap(report_btn, lambda *_: launch_dialog('--report'), control_key='report')
     box.append(wifi_btn)
     box.append(report_btn)
 
@@ -832,7 +844,31 @@ def on_activate(app):
     on_request(None, None, None, Gio.FileMonitorEvent.CREATED)
 
 
+def run_dialog_mode(mode):
+    """Run Wi-Fi or Report dialog under org.artkit.Dialog so [dock] window rules do not squash it."""
+    dapp = Gtk.Application(application_id='org.artkit.Dialog')
+
+    def on_dialog_activate(a):
+        provider = Gtk.CssProvider()
+        mon = Gdk.Display.get_default().get_monitors().get_item(0)
+        if mon:
+            LOGICAL_H[0] = mon.get_geometry().height
+        provider.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), provider,
+                                                  Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        if mode == '--wifi':
+            open_wifi_dialog(a, lambda: None)
+        else:
+            open_report_dialog(a)
+
+    dapp.connect('activate', on_dialog_activate)
+    dapp.run([])
+
+
 if __name__ == '__main__':
-    app = Gtk.Application(application_id='org.artkit.Dock')
-    app.connect('activate', on_activate)
-    app.run([])
+    if len(sys.argv) > 1 and sys.argv[1] in ('--wifi', '--report'):
+        run_dialog_mode(sys.argv[1])
+    else:
+        app = Gtk.Application(application_id='org.artkit.Dock')
+        app.connect('activate', on_activate)
+        app.run([])

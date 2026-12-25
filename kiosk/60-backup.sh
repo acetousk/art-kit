@@ -31,10 +31,15 @@ CLI=$TD/tresorit-cli
 # 1. Packages. The CLI doc says Tresorit needs X11 libs; these are the Fedora names of its Ubuntu list.
 dnf install -y acl rsync xcb-util-wm xcb-util-image xcb-util-keysyms xcb-util-renderutil libxkbcommon-x11
 
-# 2. Client (as $ADMIN, never as root: FAQ). TODO: check if the installer asks questions.
+# 2. Client (as $ADMIN, never as root: FAQ). Auto-download official installer if no path was given.
 if [ ! -x "$CLI" ]; then
-  [ -n "${1:-}" ] || { echo "ERROR: give the installer: sh $0 /path/to/tresorit_installer.run" >&2; exit 1; }
-  runuser -u "$ADMIN" -- sh "$1"
+  INST="${1:-}"
+  if [ -z "$INST" ]; then
+    INST=/tmp/tresorit_installer.run
+    curl -fsSL -o "$INST" https://installer.tresorit.com/tresorit_installer.run
+    chmod 755 "$INST"
+  fi
+  runuser -u "$ADMIN" -- sh "$INST"
 fi
 
 # 3. Helper: root runs it. No argument: copy From Family, write the backup state. "nightly": ACLs + /etc copy.

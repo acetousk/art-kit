@@ -89,7 +89,7 @@ fi
 # 2. GNOME Kiosk (Wayland, one app) + Krita. No desktop. Wi-Fi for updates and admin.
 step 2 "GNOME Kiosk, Krita, and swap"
 dnf install -y --setopt=install_weak_deps=False gnome-kiosk gdm gnome-session \
-  xorg-x11-server-Xwayland iio-sensor-proxy krita NetworkManager-wifi linux-firmware nftables rsync
+  xorg-x11-server-Xwayland iio-sensor-proxy krita NetworkManager-wifi linux-firmware nftables
 # Build the MIME cache: without it GTK cannot load icons, and Krita's file dialog aborts (Ctrl+S crash).
 update-mime-database /usr/share/mime
 # Swap for 2 GB RAM: zram first (Fedora default), then a 2 GB swap file on disk as a fallback.
@@ -318,7 +318,6 @@ install -D -m 644 "$(dirname "$0")/dock/telemetry.py" /opt/art-kit/dock/telemetr
 install -D -m 755 "$(dirname "$0")/dock/krita-open" /opt/art-kit/dock/krita-open
 install -D -m 755 "$(dirname "$0")/art-kit-telemetry.py" /usr/local/sbin/art-kit-telemetry
 install -D -m 755 "$(dirname "$0")/art-kit-reporter.py" /usr/local/sbin/art-kit-reporter
-install -D -m 755 "$(dirname "$0")/art-kit-backup-rsync.py" /usr/local/sbin/art-kit-backup-rsync
 MON=$(grep -l '^connected' /sys/class/drm/card*-*/status 2>/dev/null | head -n 1 | cut -d/ -f5 | cut -d- -f2- || true)
 [ -n "$MON" ] || MON=eDP-1
 mkdir -p /usr/local/share/gnome-kiosk
@@ -395,29 +394,8 @@ OnUnitActiveSec=5min
 [Install]
 WantedBy=timers.target
 EOF
-cat > /etc/systemd/system/art-kit-backup-rsync.service <<EOF
-[Unit]
-Description=Art Kit SSH/rsync backup
-After=network-online.target
-
-[Service]
-Type=oneshot
-Environment=ART_KIT_KID=$KID
-ExecStart=/usr/local/sbin/art-kit-backup-rsync
-EOF
-cat > /etc/systemd/system/art-kit-backup-rsync.timer <<'EOF'
-[Unit]
-Description=Run Art Kit SSH/rsync backup every 15 minutes
-
-[Timer]
-OnBootSec=1min
-OnUnitActiveSec=15min
-
-[Install]
-WantedBy=timers.target
-EOF
 systemctl daemon-reload
-systemctl enable --now art-kit-telemetry.timer art-kit-reporter.path art-kit-reporter.timer art-kit-backup-rsync.timer
+systemctl enable --now art-kit-telemetry.timer art-kit-reporter.path art-kit-reporter.timer
 
 # 14. Daily page for the family at 21:00. The backup (60-backup.sh) needs the Tresorit installer: manual step i.
 step 14 "Daily summary job"
