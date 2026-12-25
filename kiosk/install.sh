@@ -230,9 +230,15 @@ flatpak override --system org.blender.Blender --nosocket=wayland --socket=x11   
 flatpak override --system com.sweethome3d.Sweethome3d --env=_JAVA_OPTIONS="-Xmx700m -XX:+UseSerialGC -Dsun.java2d.opengl=false"
 # Blender: save the kid's preferences once (not on a rerun), so no Quick Setup or splash. Emulate 3 Button Mouse for a pen.
 BV=$(LC_ALL=C flatpak info org.blender.Blender | awk '$1 == "Version:" { split($2, v, "."); print v[1] "." v[2] }')   # e.g. 4.5
-[ -s /home/$KID/.var/app/org.blender.Blender/config/blender/$BV/config/userpref.blend ] ||
-(cd / && runuser -u "$KID" -- flatpak run org.blender.Blender -b --factory-startup --python-expr \
-  "import bpy; p = bpy.context.preferences; p.view.show_splash = False; p.inputs.use_mouse_emulate_3_button = True; bpy.ops.wm.save_userpref()")
+if [ -n "$BV" ] && [ ! -s "/home/$KID/.var/app/org.blender.Blender/config/blender/$BV/config/userpref.blend" ]; then
+  KRUN=$(mktemp -d)
+  chown "$KID:$KID" "$KRUN" && chmod 700 "$KRUN"
+  (cd / && runuser -u "$KID" -- env -u DBUS_SESSION_BUS_ADDRESS -u DISPLAY -u WAYLAND_DISPLAY \
+    HOME="/home/$KID" XDG_RUNTIME_DIR="$KRUN" flatpak run org.blender.Blender -b --factory-startup --python-expr \
+    "import bpy; p = bpy.context.preferences; p.view.show_splash = False; p.inputs.use_mouse_emulate_3_button = True; bpy.ops.wm.save_userpref()") \
+    || echo "WARNING: Blender default prefs skipped (non-fatal)."
+  rm -rf "$KRUN"
+fi
 
 # 13. Dock at the bottom edge: Krita, Sweet Home 3D, Blender, Library, battery, backup state.
 step 13 "Kiosk dock"
