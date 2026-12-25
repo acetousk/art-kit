@@ -198,9 +198,20 @@ mkdir -p /etc/dnf
 printf '[commands]\napply_updates = yes\nreboot = never\n' > /etc/dnf/automatic.conf
 systemctl enable dnf5-automatic.timer
 
-# 10. T3 Code for the admin user (never as root).
-step 10 "T3 Code"
+# 10. T3 Code and agent CLIs (Claude Code, Antigravity, Codex) for the admin user (never as root).
+step 10 "T3 Code and agent CLIs (claude, agy, codex)"
 su - "$ADMIN" -c 'curl -fsSL https://t3.codes/install.sh | sh'
+su - "$ADMIN" -c '[ -x "$HOME/.local/bin/claude" ] || command -v claude >/dev/null 2>&1 || curl -fsSL https://claude.ai/install.sh | bash' \
+  || echo "WARNING: Claude Code install failed (run: curl -fsSL https://claude.ai/install.sh | bash)."
+su - "$ADMIN" -c '[ -x "$HOME/.local/bin/agy" ] || command -v agy >/dev/null 2>&1 || curl -fsSL https://antigravity.google/cli/install.sh | bash' \
+  || echo "WARNING: Antigravity CLI install failed (run: curl -fsSL https://antigravity.google/cli/install.sh | bash)."
+su - "$ADMIN" -c '[ -x "$HOME/.local/bin/codex" ] || command -v codex >/dev/null 2>&1 || {
+  mkdir -p "$HOME/.local/bin" &&
+  curl -fsSL https://github.com/openai/codex/releases/latest/download/codex-x86_64-unknown-linux-musl.tar.gz \
+    | tar -xz -O codex-x86_64-unknown-linux-musl > "$HOME/.local/bin/codex.tmp" &&
+  chmod 755 "$HOME/.local/bin/codex.tmp" &&
+  mv -f "$HOME/.local/bin/codex.tmp" "$HOME/.local/bin/codex"
+}' || echo "WARNING: Codex CLI install failed."
 
 # 11. Library (read-only for the kid) and the Library app. build_library.py lists the sources and makes the search index.
 step 11 "Library (~3 GB download and page render)"
@@ -271,7 +282,7 @@ Done. Run these commands BEFORE you reboot (reboot enters the locked kiosk):
   1. sudo passwd root
   2. sudo grub2-setpassword
   3. sudo tailscale up --ssh    (open link, disable key expiry, test: ssh $ADMIN@$HOST true)
-  4. sudo -iu $ADMIN t3 up
+  4. sudo -iu $ADMIN t3 up      (and sign in to agents you use: claude auth login, agy, codex login)
   5. sudo reboot                (Surface: Enroll MOK -> Continue -> Yes -> password: surface)
 EOF
 
