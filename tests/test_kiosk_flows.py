@@ -348,6 +348,41 @@ class TestProblemReporterFlows(unittest.TestCase):
             self.assertGreater(g, 215)
             self.assertGreater(b, 200)
 
+    def test_backup_watcher_detects_create_edit_and_nested_subdir(self):
+        watch_mod = _load_module('backup_watch', os.path.join(ROOT, 'kiosk', 'backup-watch.py'))
+        art = os.path.join(self.tmp.name, 'Art')
+        os.makedirs(art, exist_ok=True)
+        w = watch_mod.InotifyWatcher(recursive_roots=[art])
+        try:
+            # 1. File creation triggers change.
+            p = os.path.join(art, 'sketch.kra')
+            with open(p, 'wb') as fh:
+                fh.write(b'v1')
+            self.assertTrue(w.read_events())
+            # 2. In-place edit of existing file triggers change.
+            with open(p, 'r+b') as fh:
+                fh.write(b'v2')
+            self.assertTrue(w.read_events())
+            # 3. Newly created nested subfolder is watched dynamically.
+            nested = os.path.join(art, 'Drawing', 'Dragons')
+            os.makedirs(nested, exist_ok=True)
+            self.assertTrue(w.read_events())
+            np = os.path.join(nested, 'fire.kra')
+            with open(np, 'wb') as fh:
+                fh.write(b'dragon')
+            self.assertTrue(w.read_events())
+            # 4. In-place edit inside nested subfolder triggers change.
+            with open(np, 'r+b') as fh:
+                fh.write(b'DRAGON')
+            self.assertTrue(w.read_events())
+            # 5. Temp files are ignored.
+            tmpf = os.path.join(nested, 'fire.kra.tmp')
+            with open(tmpf, 'wb') as fh:
+                fh.write(b'partial')
+            self.assertFalse(w.read_events())
+        finally:
+            w.close()
+
 
 if __name__ == '__main__':
     unittest.main()

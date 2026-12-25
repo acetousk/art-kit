@@ -48,6 +48,9 @@ fi
 cat > /usr/local/sbin/art-kit-backup <<EOF
 #!/bin/sh
 set -u
+install -d -m 755 /run/art-kit
+exec 9>/run/art-kit/backup.lock
+flock 9
 H=/home/$KID
 B=/home/$ADMIN/Backup
 E=\$B/.kiosk-etc
@@ -56,7 +59,7 @@ if [ "\${1:-}" = nightly ]; then
   C="etc/gdm/custom.conf etc/systemd/user etc/dconf/db/local.d etc/dconf/profile/user etc/sysctl.d/90-kiosk.conf
      etc/systemd/logind.conf.d/kiosk.conf etc/modprobe.d/kiosk-usb.conf etc/rpm/macros.kiosk etc/xdg/kritarc
      etc/nftables/kiosk.nft etc/sysconfig/nftables.conf etc/dnf/automatic.conf etc/fstab etc/systemd/system/tresorit.service
-     etc/systemd/system/art-kit-backup.service etc/systemd/system/art-kit-backup.timer etc/systemd/system/art-kit-backup.path
+     etc/systemd/system/art-kit-backup.service etc/systemd/system/art-kit-backup.timer etc/systemd/system/art-kit-backup-watch.service
      etc/systemd/system/art-kit-daily.service etc/systemd/system/art-kit-backup-nightly.service
      etc/systemd/system/art-kit-backup-nightly.timer etc/systemd/system/art-kit-daily.timer
      usr/local/share/gnome-kiosk/window-config.ini var/lib/AccountsService/users/$KID"
@@ -66,22 +69,24 @@ if [ "\${1:-}" = nightly ]; then
   else rm -f "\$E/etc.tmp"; exit 1; fi
   exit 0
 fi
-# Mirror kid home into $ADMIN-owned Backup folder (preserves .tresorit and .kiosk-etc inside \$B).
+# Mirror kid home into $ADMIN-owned Backup folder using --chown so unchanged files keep their ctime
+# and do not trigger spurious Tresorit rescans (preserves .tresorit and .kiosk-etc inside \$B).
 install -d -o $ADMIN -g $ADMIN -m 700 "\$B"
-rsync -a --delete --no-specials --no-devices \
-  --exclude='/.tresorit' --exclude='/.kiosk-etc' --exclude='/Library' \
-  --exclude='/.cache' --exclude='/.local/share/Trash' --exclude='/.config/ibus' \
-  --exclude='/.config/mozilla' --exclude='/.var/app/*/cache' --exclude='*/lock' \
+rsync -a --delete --no-specials --no-devices --chown=$ADMIN:$ADMIN \\
+  --exclude='/.tresorit' --exclude='/.kiosk-etc' --exclude='/Library' \\
+  --exclude='/.cache' --exclude='/.local/share/Trash' --exclude='/.local/share/gvfs-metadata' \\
+  --exclude='/.local/share/xorg' --exclude='/.local/state' --exclude='/.config/ibus' \\
+  --exclude='/.config/mozilla' --exclude='/.var/app/*/cache' --exclude='/.Xauthority' \\
+  --exclude='/.ICEauthority' --exclude='/.dbus' --exclude='*/lock' \\
+  --exclude='*.tmp' --exclude='*.part' --exclude='*.swp' --exclude='.goutputstream-*' \\
   "\$H/" "\$B/"
-chown -R $ADMIN:$ADMIN "\$B"
 # From Family: only Library file types. Root-owned, the kid reads only.
 F="/home/$ADMIN/From Family"
 if [ -d "\$F" ]; then
-  rsync -rt --delete --delete-excluded --prune-empty-dirs \
-    --exclude='.*' --include='*/' --include='*.[pP][nN][gG]' --include='*.[jJ][pP][gG]' \
-    --include='*.[jJ][pP][eE][gG]' --include='*.[pP][dD][fF]' --include='*.[tT][xX][tT]' --exclude='*' \
+  rsync -rt --delete --delete-excluded --prune-empty-dirs --chown=root:$KID --chmod=Du=rwx,Dg=rx,Do=,Fu=rw,Fg=r,Fo= \\
+    --exclude='.*' --include='*/' --include='*.[pP][nN][gG]' --include='*.[jJ][pP][gG]' \\
+    --include='*.[jJ][pP][eE][gG]' --include='*.[pP][dD][fF]' --include='*.[tT][xX][tT]' --exclude='*' \\
     "\$F/" "/var/lib/art-kit/Library/From Family/"
-  chown -R root:$KID "/var/lib/art-kit/Library/From Family" && chmod -R u=rwX,g=rX,o= "/var/lib/art-kit/Library/From Family"
 fi
 # State for the dock (porcelain columns: TRESOR<tab>STATUS<tab>FILES_LEFT<tab>ERRORS).
 R= T= T_STATE= T_LEFT=0
@@ -92,12 +97,12 @@ if [ -z "\$R" ]; then
   T_LEFT=\$(printf '%s\n' "\$T" | awk -F '\t' '{print \$3 + 0; exit}')
 fi
 [ -n "\$R" ] || [ -n "\$(find "\$E/etc.tar.gz" -mmin -2880 2>/dev/null)" ] || R="etc copy older than 2 days"
-install -d -m 755 /run/art-kit
 if [ -z "\$R" ] && { [ "\$T_STATE" = syncing ] || [ "\${T_LEFT:-0}" -gt 0 ]; }; then echo "sync \$(date -Is)"
 elif [ -z "\$R" ]; then echo "ok \$(date -Is)"; else echo "fail \$(date -Is) \$R"; fi > /run/art-kit/backup-state.tmp
 chmod 644 /run/art-kit/backup-state.tmp && mv -f /run/art-kit/backup-state.tmp /run/art-kit/backup-state
 EOF
 chmod 755 /usr/local/sbin/art-kit-backup
+install -m 755 "$(dirname "$0")/backup-watch.py" /usr/local/sbin/art-kit-backup-watch
 
 # 4. Sync folders (both owned by $ADMIN so Tresorit has full inotify + xattr ownership).
 install -d -o "$ADMIN" -g "$ADMIN" -m 700 "/home/$ADMIN/Backup" "/home/$ADMIN/From Family"
@@ -140,18 +145,17 @@ OnUnitActiveSec=2min
 [Install]
 WantedBy=timers.target
 EOF
-cat > /etc/systemd/system/art-kit-backup.path <<EOF
+rm -f /etc/systemd/system/art-kit-backup.path
+cat > /etc/systemd/system/art-kit-backup-watch.service <<EOF
 [Unit]
-Description=Trigger Art Kit backup and From Family sync immediately on file changes
+Description=Watch Art Kit files recursively and mirror to Tresorit on create or edit
+After=tresorit.service
 
-[Path]
-PathChanged=/home/$ADMIN/From Family
-PathChanged=/home/$KID/Art
-PathChanged=/home/$KID/Art/Drawing
-PathChanged=/home/$KID/Art/3D Home
-PathChanged=/home/$KID/Art/Blender
-PathChanged=/home/$KID/Art/Notes
-PathChanged=/home/$KID/Art/Inspire
+[Service]
+Type=simple
+ExecStart=/usr/local/sbin/art-kit-backup-watch --recursive "/home/$KID/Art" --recursive "/home/$ADMIN/From Family" --shallow "/home/$KID" -- /usr/local/sbin/art-kit-backup
+Restart=always
+RestartSec=3
 
 [Install]
 WantedBy=multi-user.target
@@ -201,5 +205,6 @@ runuser -u "$ADMIN" -- "$CLI" sync --start Backup --path "/home/$ADMIN/Backup"
 runuser -u "$ADMIN" -- "$CLI" sync --start "From Family" --path "/home/$ADMIN/From Family"
 
 /usr/local/sbin/art-kit-backup || true
-systemctl enable --now art-kit-backup.path art-kit-backup.timer art-kit-backup-nightly.timer
+systemctl disable --now art-kit-backup.path >/dev/null 2>&1 || true
+systemctl enable --now art-kit-backup-watch.service art-kit-backup.timer art-kit-backup-nightly.timer
 echo "Done. Check: sudo -u $ADMIN $CLI tresors ; cat /run/art-kit/backup-state"
