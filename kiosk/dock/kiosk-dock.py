@@ -32,6 +32,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import telemetry
 
 HEIGHT = 76  # logical pixels; matches exclusive zone under labwc and window-config.ini
+TITLE_H = 62  # labwc server-side titlebar height (40px buttons + 2x10px padding + border)
 STATE = '/run/art-kit/backup-state'
 # Label, systemd user unit, X11 window class (regex for xdotool), start command (None = unit file), min free RAM MB.
 APPS = [
@@ -186,10 +187,14 @@ def fit(win, rect=None):
 
 
 def split_rects():
-    """(left_guide_rect, right_app_rect) in X11 pixels above the dock."""
+    """(left_guide_rect, right_app_rect) in X11 pixels above the dock, keeping labwc titlebars visible."""
     sw, sh = map(int, xdo('getdisplaygeometry'))
     uh = sh - dock_px(sh)
     lw = round(sw * SPLIT_RATIO)
+    if is_labwc():
+        top = TITLE_H
+        h = max(200, uh - top)
+        return (0, top, lw, h), (lw, top, sw - lw, h)
     return (0, 0, lw, uh), (lw, 0, sw - lw, uh)
 
 
@@ -243,7 +248,7 @@ def rect_for(wmclass):
     return left if wmclass == LIB_APP[2] else right
 
 
-def raise_app(wmclass):
+def raise_app(wmclass, maximize_new=False):
     wins = windows(wmclass)
     if not wins:
         return None
@@ -251,8 +256,12 @@ def raise_app(wmclass):
     dlgs = [w for w in wins if is_dialog(w)]
     rect = rect_for(wmclass)
     for w in mains:
-        if rect is not None or not is_labwc():
+        if rect is not None:
             fit(w, rect)
+        elif not is_labwc():
+            fit(w, None)
+        elif maximize_new:
+            subprocess.run(['wmctrl', '-ir', hex(int(w)), '-b', 'add,maximized_vert,maximized_horz'])
         xdo('windowactivate', w)
     for w in dlgs:
         if not is_labwc():
@@ -309,7 +318,7 @@ def start(app):
     def wait():
         if opening[0] is not app:
             return False
-        raised = raise_app(wmclass)
+        raised = raise_app(wmclass, maximize_new=not split_on[0])
         timed_out = GLib.get_monotonic_time() > deadline[0]
         if raised or timed_out:
             opening[0] = None
@@ -370,7 +379,7 @@ def toggle_split(button=None):
     if split_on[0]:
         apply_split()
     else:
-        raise_app(current_art[0][2])
+        raise_app(current_art[0][2], maximize_new=True)
 
 
 def drop(path):
@@ -461,22 +470,23 @@ def front_class():
 
 
 def mark(buttons):
-    """Update dock running/front indicators; enforce split geometry (and fallback bounds on gnome-kiosk)."""
+    """Update dock running/front indicators. Under labwc, never fight user window drags or titlebars."""
     front = front_class()
     active = (xdo('getactivewindow') or [None])[0]
     for b, app in buttons:
         label, unit, wmclass = app[:3]
-        if split_on[0] and (wmclass == LIB_APP[2] or wmclass == current_art[0][2]):
-            for w in windows(wmclass):
-                if not is_dialog(w):
-                    fit(w, rect_for(wmclass))
-                elif not is_labwc():
-                    clamp_dialog(w)
-        elif not is_labwc() and active and re.search(wmclass, front):
-            if is_dialog(active):
-                clamp_dialog(active)
-            else:
-                fit(active)
+        if not is_labwc():
+            if split_on[0] and (wmclass == LIB_APP[2] or wmclass == current_art[0][2]):
+                for w in windows(wmclass):
+                    if is_dialog(w):
+                        clamp_dialog(w)
+                    else:
+                        fit(w, rect_for(wmclass))
+            elif active and re.search(wmclass, front):
+                if is_dialog(active):
+                    clamp_dialog(active)
+                else:
+                    fit(active)
         on = subprocess.run(['systemctl', '--user', '-q', 'is-active', unit]).returncode == 0
         (b.add_css_class if on else b.remove_css_class)('running')
         is_front = on and (re.search(wmclass, front) or (split_on[0] and wmclass in (LIB_APP[2], current_art[0][2])))
