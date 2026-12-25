@@ -110,6 +110,11 @@ body[data-room=gallery] .group { color: #fbefd0; }
 .spread.single { grid-template-columns: minmax(0, 1fr); }
 .leaf { overflow-y: auto; padding: 26px 44px; color: var(--ink); background: linear-gradient(to left, rgba(80, 50, 20, .26), transparent 56px), var(--page); }
 .leaf + .leaf { padding: 26px 32px; background: linear-gradient(to right, rgba(80, 50, 20, .26), transparent 56px), var(--page); }
+@media (max-width: 900px) {
+  .bigrow { grid-template-columns: 1fr; gap: 20px; }
+  .spread { grid-template-columns: 1fr; height: auto; }
+  .leaf, .leaf + .leaf { overflow-y: visible; padding: 16px 18px; }
+}
 img { -webkit-user-drag: none; }
 /* Big scrollbars a finger or pen can hold */
 ::-webkit-scrollbar { width: 22px; height: 22px; }

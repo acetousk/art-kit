@@ -79,6 +79,11 @@ dnf config-manager addrepo --overwrite --from-repofile=https://pkg.surfacelinux.
 dnf install -y --allowerasing kernel-surface iptsd libwacom-surface kernel-surface-default-watchdog
 dnf install -y surface-secureboot
 systemctl enable linux-surface-default-watchdog.path
+# Enable palm rejection while drawing with the Surface Pen.
+if [ -f /etc/iptsd.conf ]; then
+  sed -i -E 's/^[#[:space:]]*DisableOnPalm[[:space:]]*=.*/DisableOnPalm = true/; s/^[#[:space:]]*DisableOnStylus[[:space:]]*=.*/DisableOnStylus = true/' /etc/iptsd.conf
+fi
+systemctl restart 'iptsd@*' 2>/dev/null || true
 fi
 
 # 2. GNOME Kiosk (Wayland, one app) + Krita. No desktop. Wi-Fi for updates and admin.
@@ -207,8 +212,15 @@ PY_SO=$(rpm -qla 'krita*' | grep -E 'kritapykrita\.so$' | paste -sd:)
 [ -n "$PY_SO" ] || { echo "ERROR: kritapykrita.so not found; check Krita's Python plugin by hand." >&2; exit 1; }
 echo "%_netsharedpath $PY_SO" > /etc/rpm/macros.kiosk
 echo "$PY_SO" | tr : '\n' | xargs rm -f
-# Krita defaults for 2 GB RAM (the kid's own kritarc can change them): smaller new image, autosave every 5 min.
-printf 'imageWidthDef=1920\nimageHeightDef=1200\nimageResolutionDef=150\nundoStackLimit=30\nAutoSaveInterval=300\n' > /etc/xdg/kritarc
+# Krita defaults for 2 GB RAM + palm rejection (only pen paints on canvas; touch still pans/zooms).
+printf 'imageWidthDef=1920\nimageHeightDef=1200\nimageResolutionDef=150\nundoStackLimit=30\nAutoSaveInterval=300\ndisableTouchOnCanvas=true\n' > /etc/xdg/kritarc
+if [ -f "/home/$KID/.config/kritarc" ]; then
+  if grep -q '^disableTouchOnCanvas=' "/home/$KID/.config/kritarc"; then
+    runuser -u "$KID" -- sed -i 's/^disableTouchOnCanvas=.*/disableTouchOnCanvas=true/' "/home/$KID/.config/kritarc"
+  else
+    runuser -u "$KID" -- sh -c 'printf "\ndisableTouchOnCanvas=true\n" >> "$1"' _ "/home/$KID/.config/kritarc"
+  fi
+fi
 
 # 7. No network for the kid user. Root, Tailscale, and the admin keep network.
 step 7 "Block network for kid account"
@@ -280,16 +292,20 @@ for app in com.sweethome3d.Sweethome3d org.blender.Blender; do
     --filesystem=/home/$KID/Art --filesystem=/var/lib/art-kit/Library:ro --filesystem=/home/$KID/Library:ro
 done
 flatpak override --system org.blender.Blender --nosocket=wayland --socket=x11   # X11: the dock can raise it
-# Sweet Home 3D: smaller Java heap, no OpenGL for 2D (OpenGL left black, frozen areas on weak GPUs).
-flatpak override --system com.sweethome3d.Sweethome3d --env=_JAVA_OPTIONS="-Xmx700m -XX:+UseSerialGC -Dsun.java2d.opengl=false"
-# Blender: save the kid's preferences once (not on a rerun), so no Quick Setup or splash. Emulate 3 Button Mouse for a pen.
+# Detect HiDPI primary display (>= 2200px wide, e.g. Surface Pro 2736x1824) for readable app UI scaling.
+HIDPI_W=$(head -n 1 /sys/class/drm/card*-*/modes 2>/dev/null | grep -oE '^[0-9]+' | sort -nr | head -n 1 || true)
+UI_SCALE=1.0
+[ "${HIDPI_W:-0}" -ge 2200 ] && UI_SCALE=1.5
+# Sweet Home 3D: smaller Java heap, no OpenGL for 2D (OpenGL left black, frozen areas on weak GPUs), HiDPI scale.
+flatpak override --system com.sweethome3d.Sweethome3d --env="_JAVA_OPTIONS=-Xmx700m -XX:+UseSerialGC -Dsun.java2d.opengl=false -Dsun.java2d.uiScale=$UI_SCALE"
+# Blender: save the kid's preferences (no Quick Setup or splash, 3-button mouse emulation for pen, readable UI scale).
 BV=$(LC_ALL=C flatpak info org.blender.Blender | awk '$1 == "Version:" { split($2, v, "."); print v[1] "." v[2] }')   # e.g. 4.5
-if [ -n "$BV" ] && [ ! -s "/home/$KID/.var/app/org.blender.Blender/config/blender/$BV/config/userpref.blend" ]; then
+if [ -n "$BV" ]; then
   KRUN=$(mktemp -d)
   chown "$KID:$KID" "$KRUN" && chmod 700 "$KRUN"
   (cd / && runuser -u "$KID" -- env -u DBUS_SESSION_BUS_ADDRESS -u DISPLAY -u WAYLAND_DISPLAY \
     HOME="/home/$KID" XDG_RUNTIME_DIR="$KRUN" flatpak run org.blender.Blender -b --factory-startup --python-expr \
-    "import bpy; p = bpy.context.preferences; p.view.show_splash = False; p.inputs.use_mouse_emulate_3_button = True; bpy.ops.wm.save_userpref()") \
+    "import bpy; p = bpy.context.preferences; p.view.show_splash = False; p.view.ui_scale = $UI_SCALE; p.inputs.use_mouse_emulate_3_button = True; bpy.ops.wm.save_userpref()") \
     || echo "WARNING: Blender default prefs skipped (non-fatal)."
   rm -rf "$KRUN"
 fi

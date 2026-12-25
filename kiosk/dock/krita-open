@@ -1,5 +1,27 @@
-#!/bin/sh
-# Start Krita. If the dock left a file to open (Library: "Open in Krita"), open it.
-f="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/art-kit/krita-file"
-if [ -s "$f" ]; then p=$(cat "$f"); rm -f "$f"; exec /usr/bin/krita "$p"; fi
-exec /usr/bin/krita
+#!/usr/bin/env python3
+# Auto-detect HiDPI screens (e.g. Surface Pro 2736x1824) so Krita's menus and icons are easy to tap.
+import os, subprocess, sys
+
+def hi_dpi():
+    try:
+        w = int(subprocess.run(['xdotool', 'getdisplaygeometry'], capture_output=True, text=True).stdout.split()[0])
+        return w >= 2200
+    except Exception:
+        return False
+
+if 'QT_SCALE_FACTOR' not in os.environ and hi_dpi():
+    os.environ['QT_AUTO_SCREEN_SCALE_FACTOR'] = '0'
+    os.environ['QT_SCALE_FACTOR'] = '1.5'
+
+f = os.path.join(os.environ.get('XDG_RUNTIME_DIR') or f'/run/user/{os.getuid()}', 'art-kit', 'krita-file')
+args = ['/usr/bin/krita']
+if os.path.isfile(f) and os.path.getsize(f):
+    p = open(f, encoding='utf-8').read().strip()
+    try:
+        os.remove(f)
+    except OSError:
+        pass
+    if p:
+        args.append(p)
+args.extend(sys.argv[1:])
+os.execv('/usr/bin/krita', args)
