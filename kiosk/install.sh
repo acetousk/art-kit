@@ -310,11 +310,14 @@ if [ -n "$BV" ]; then
   rm -rf "$KRUN"
 fi
 
-# 13. Dock at the bottom edge: Krita, Sweet Home 3D, Blender, Library, battery, backup state.
-step 13 "Kiosk dock"
+# 13. Dock at the bottom edge: Krita, Sweet Home 3D, Blender, Library, Wi-Fi, Report, battery, backup state, Power.
+step 13 "Kiosk dock, Wi-Fi polkit, telemetry and report shippers"
 #     The window rules need gnome-kiosk 51 or newer (Fedora 45+). MONITOR = the screen name, for example eDP-1.
 install -D -m 755 "$(dirname "$0")/dock/kiosk-dock.py" /opt/art-kit/dock/kiosk-dock.py
+install -D -m 644 "$(dirname "$0")/dock/telemetry.py" /opt/art-kit/dock/telemetry.py
 install -D -m 755 "$(dirname "$0")/dock/krita-open" /opt/art-kit/dock/krita-open
+install -D -m 755 "$(dirname "$0")/art-kit-telemetry.py" /usr/local/sbin/art-kit-telemetry
+install -D -m 755 "$(dirname "$0")/art-kit-reporter.py" /usr/local/sbin/art-kit-reporter
 MON=$(grep -l '^connected' /sys/class/drm/card*-*/status 2>/dev/null | head -n 1 | cut -d/ -f5 | cut -d- -f2- || true)
 [ -n "$MON" ] || MON=eDP-1
 mkdir -p /usr/local/share/gnome-kiosk
@@ -328,6 +331,71 @@ polkit.addRule(function(action, subject) {
   }
 });
 EOF
+# Allow the dock's Wi-Fi button to scan and join networks via NetworkManager (nftables still blocks all $KID packets).
+cat > /etc/polkit-1/rules.d/90-artkit-wifi.rules <<EOF
+polkit.addRule(function(action, subject) {
+  if (subject.user === "$KID" && /^org\.freedesktop\.NetworkManager\.(network-control|wifi\.scan|settings\.modify\.(system|own))$/.test(action.id)) {
+    return polkit.Result.YES;
+  }
+});
+EOF
+# Local spool writable by $KID; root-only /etc/art-kit holds optional telemetry.conf and reporter.conf (mode 600).
+mkdir -p /var/spool/art-kit/reports /etc/art-kit
+chown -R "$KID:$KID" /var/spool/art-kit
+chmod 755 /var/spool/art-kit /var/spool/art-kit/reports
+chmod 700 /etc/art-kit
+cat > /etc/systemd/system/art-kit-telemetry.service <<'EOF'
+[Unit]
+Description=Art Kit OTLP telemetry shipper
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/art-kit-telemetry
+EOF
+cat > /etc/systemd/system/art-kit-telemetry.timer <<'EOF'
+[Unit]
+Description=Ship Art Kit telemetry every 2 minutes
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=2min
+
+[Install]
+WantedBy=timers.target
+EOF
+cat > /etc/systemd/system/art-kit-reporter.service <<'EOF'
+[Unit]
+Description=Art Kit problem report shipper
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/art-kit-reporter
+EOF
+cat > /etc/systemd/system/art-kit-reporter.path <<'EOF'
+[Unit]
+Description=Watch Art Kit problem report spool
+
+[Path]
+DirectoryNotEmpty=/var/spool/art-kit/reports
+
+[Install]
+WantedBy=multi-user.target
+EOF
+cat > /etc/systemd/system/art-kit-reporter.timer <<'EOF'
+[Unit]
+Description=Retry pending Art Kit problem reports every 5 minutes
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+
+[Install]
+WantedBy=timers.target
+EOF
+systemctl daemon-reload
+systemctl enable --now art-kit-telemetry.timer art-kit-reporter.path art-kit-reporter.timer
 
 # 14. Daily page for the family at 21:00. The backup (60-backup.sh) needs the Tresorit installer: manual step i.
 step 14 "Daily summary job"

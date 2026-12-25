@@ -38,7 +38,8 @@ rm -rf /etc/systemd/user/gnome-session@krita-kiosk.target.d
 rm -f /etc/systemd/user/krita-kiosk.service /etc/systemd/user/art-library.service /etc/systemd/user/art-dock.service
 rm -f /etc/dconf/db/local.d/00-kiosk /etc/dconf/db/local.d/locks/00-kiosk
 ! command -v dconf >/dev/null 2>&1 || dconf update || true
-rm -rf /opt/art-kit/dock /opt/art-kit/app /usr/local/share/gnome-kiosk/window-config.ini /etc/polkit-1/rules.d/90-artkit-power.rules
+rm -rf /opt/art-kit/dock /opt/art-kit/app /usr/local/share/gnome-kiosk/window-config.ini \
+  /etc/polkit-1/rules.d/90-artkit-power.rules /etc/polkit-1/rules.d/90-artkit-wifi.rules
 
 # 3. Remove firewall block, Krita overrides, Flatpak overrides, timers, and swapfile.
 rm -f /etc/nftables/kiosk.nft
@@ -49,8 +50,12 @@ if command -v flatpak >/dev/null 2>&1; then
   flatpak override --system --reset com.sweethome3d.Sweethome3d >/dev/null 2>&1 || true
   flatpak override --system --reset org.blender.Blender >/dev/null 2>&1 || true
 fi
-systemctl disable --now art-kit-daily.timer dnf5-automatic.timer >/dev/null 2>&1 || true
-rm -f /etc/systemd/system/art-kit-daily.timer /etc/systemd/system/art-kit-daily.service /usr/local/sbin/art-kit-daily
+systemctl disable --now art-kit-daily.timer dnf5-automatic.timer \
+  art-kit-telemetry.timer art-kit-reporter.path art-kit-reporter.timer >/dev/null 2>&1 || true
+rm -f /etc/systemd/system/art-kit-daily.timer /etc/systemd/system/art-kit-daily.service /usr/local/sbin/art-kit-daily \
+  /etc/systemd/system/art-kit-telemetry.timer /etc/systemd/system/art-kit-telemetry.service /usr/local/sbin/art-kit-telemetry \
+  /etc/systemd/system/art-kit-reporter.path /etc/systemd/system/art-kit-reporter.timer /etc/systemd/system/art-kit-reporter.service /usr/local/sbin/art-kit-reporter
+rm -rf /var/spool/art-kit
 rm -f /etc/dnf/automatic.conf
 systemctl daemon-reload >/dev/null 2>&1 || true
 swapoff /var/swapfile >/dev/null 2>&1 || true
