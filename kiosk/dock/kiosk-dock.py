@@ -472,7 +472,7 @@ def on_activate(app):
 
     try:
         upower = Gio.DBusProxy.new_for_bus_sync(
-            Gio.BusType.SYSTEM, Gio.BusProxyFlags.NONE, None, 'org.freedesktop.UPower',
+            Gio.BusType.SYSTEM, Gio.DBusProxyFlags.NONE, None, 'org.freedesktop.UPower',
             '/org/freedesktop/UPower/devices/DisplayDevice', 'org.freedesktop.UPower.Device', None)
         upower.connect('g-properties-changed', lambda *a: battery.set_text(battery_text(upower)))
     except GLib.Error:
