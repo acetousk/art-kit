@@ -33,6 +33,7 @@ fi
 
 # 2. Remove kiosk session, autologin, dconf locks, and dock.
 rm -f /etc/gdm/custom.conf "/var/lib/AccountsService/users/$KID"
+[ ! -f /etc/pam.d/gdm-password ] || sed -i "/pam_succeed_if\.so user = $KID quiet/d" /etc/pam.d/gdm-password
 rm -f /usr/share/wayland-sessions/krita-kiosk.desktop /usr/share/gnome-session/sessions/krita-kiosk.session
 rm -rf /etc/systemd/user/gnome-session@krita-kiosk.target.d
 rm -f /etc/systemd/user/krita-kiosk.service /etc/systemd/user/art-library.service /etc/systemd/user/art-dock.service

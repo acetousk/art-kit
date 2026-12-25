@@ -110,11 +110,14 @@ if ! grep -q "$SW" /etc/fstab; then
 fi
 hostnamectl set-hostname "$HOST"
 
-# 3. Kid user: no sudo, GDM autologin into the Krita kiosk session.
-step 3 "Kid account (autologin; no sudo, password locked)"
+# 3. Kid user: no sudo, GDM autologin into the Krita kiosk session (never locks out an existing kid password).
+step 3 "Kid account (autologin; no sudo)"
 id "$KID" >/dev/null 2>&1 || useradd -m "$KID"
 gpasswd -d "$KID" wheel >/dev/null 2>&1 || true
-case "$(passwd -S "$KID" 2>/dev/null | awk '{print $2}')" in L|LK) ;; *) passwd -l "$KID" ;; esac
+# Allow passwordless GDM re-entry for $KID (if a password is set for $KID, it stays usable too).
+if [ -f /etc/pam.d/gdm-password ] && ! grep -q "user = $KID" /etc/pam.d/gdm-password; then
+  sed -i "1a auth       sufficient   pam_succeed_if.so user = $KID quiet" /etc/pam.d/gdm-password
+fi
 runuser -u "$KID" -- mkdir -p "/home/$KID/Art/Drawing" "/home/$KID/Art/3D Home" "/home/$KID/Art/Blender" "/home/$KID/Art/Notes" "/home/$KID/Art/Inspire"
 cat > /etc/gdm/custom.conf <<EOF
 [daemon]
@@ -199,6 +202,22 @@ done
 echo "[org/gnome/mutter]" >> /etc/dconf/db/local.d/00-kiosk
 echo "overlay-key=''" >> /etc/dconf/db/local.d/00-kiosk
 echo "/org/gnome/mutter/overlay-key" >> /etc/dconf/db/local.d/locks/00-kiosk
+# Never lock the screen on idle or wake from sleep (the kid account autologins into the kiosk).
+cat >> /etc/dconf/db/local.d/00-kiosk <<'EOF'
+[org/gnome/desktop/screensaver]
+lock-enabled=false
+idle-activation-enabled=false
+
+[org/gnome/desktop/lockdown]
+disable-lock-screen=true
+disable-user-switching=true
+EOF
+cat >> /etc/dconf/db/local.d/locks/00-kiosk <<'EOF'
+/org/gnome/desktop/screensaver/lock-enabled
+/org/gnome/desktop/screensaver/idle-activation-enabled
+/org/gnome/desktop/lockdown/disable-lock-screen
+/org/gnome/desktop/lockdown/disable-user-switching
+EOF
 mkdir -p /etc/dconf/profile
 grep -q '^system-db:local' /etc/dconf/profile/user 2>/dev/null || printf 'user-db:user\nsystem-db:local\n' > /etc/dconf/profile/user
 dconf update
