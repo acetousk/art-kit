@@ -1,66 +1,130 @@
 #!/usr/bin/env python3
-"""Art Kit dock: one bar at the bottom of the screen (GNOME Kiosk places it: window-config.ini).
-Buttons: Krita, Sweet Home 3D, Blender, Library. Right side: battery, backup state, and 2-tap Power menu.
-A tap starts the app if it is not running (as a systemd user unit: 70-daily.sh counts unit time), then raises it.
+"""Art Kit dock and tool dialogs (labwc / Wayland layer-shell with gnome-kiosk fallback).
+
+Dock bar: Krita, 3D Home, Blender, Library, Files, Split, compact status, and ☰ Menu dropdown.
+Dialogs run under org.artkit.Dialog so they open as normal floating windows with large touch targets:
+  --menu     Unified dropdown menu (Wi-Fi, Backup, Open Apps & Memory, Report, Power)
+  --wifi     Touch/stylus Wi-Fi scanner and connector (NetworkManager via polkit)
+  --files    My Art file manager scoped strictly to ~/Art (open in Krita / 3D Home / Blender)
+  --report   Problem reporter with automatic AppReportV1 event trail + repro bundle
+  --memory   Memory guard dialog when RAM is too low to open another app safely
 """
-import datetime, json, os, re, subprocess, sys, threading, time
+import ctypes, datetime, json, os, re, shutil, subprocess, sys, threading, time
+
+# Preload libgtk4-layer-shell before GTK so layer-shell exclusive zone works under labwc.
+try:
+    ctypes.CDLL('libgtk4-layer-shell.so.0')
+except OSError:
+    pass
+
 import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Gdk', '4.0')
 from gi.repository import Gdk, Gio, GLib, Gtk
 
+try:
+    gi.require_version('Gtk4LayerShell', '1.0')
+    from gi.repository import Gtk4LayerShell as LayerShell
+except (ValueError, ImportError):
+    LayerShell = None
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import telemetry
 
-HEIGHT = 80  # logical pixels; matches set-height in window-config.ini
+HEIGHT = 76  # logical pixels; matches exclusive zone under labwc and window-config.ini
 STATE = '/run/art-kit/backup-state'
-# Label, systemd user unit, X11 window class (regex for xdotool), start command (None = service from install.sh).
-# All four apps run on X11 (Xwayland): GNOME Kiosk raises an X11 window when xdotool asks (_NET_ACTIVE_WINDOW).
+# Label, systemd user unit, X11 window class (regex for xdotool), start command (None = unit file), min free RAM MB.
 APPS = [
-    ('Krita', 'krita-kiosk.service', '^krita$', None),
-    ('Sweet Home 3D', 'art-sweethome3d.service', 'sweethome3d', ['flatpak', 'run', 'com.sweethome3d.Sweethome3d']),
-    ('Blender', 'art-blender.service', '^blender$', ['flatpak', 'run', 'org.blender.Blender']),
-    ('Library', 'art-library.service', '^library-app', None),
+    ('Krita', 'krita-kiosk.service', '^krita$', None, 450),
+    ('3D Home', 'art-sweethome3d.service', 'sweethome3d', ['flatpak', 'run', 'com.sweethome3d.Sweethome3d'], 650),
+    ('Blender', 'art-blender.service', '^blender$', ['flatpak', 'run', 'org.blender.Blender'], 850),
+    ('Library', 'art-library.service', '^library-app', None, 300),
 ]
 HEAVY = {'krita-kiosk.service', 'art-sweethome3d.service', 'art-blender.service'}
 LIB_APP = APPS[3]
 SPLIT_RATIO = 0.36  # left 36% = Library guide, right 64% = active art app
-# Flat, quiet bar. Running apps get a short warm line under the name; the app in front gets a light pill.
+REPORT_CATEGORIES = ['Pen / Touch', 'Window / Bar', 'App stuck', 'Saving / Files', 'Wi-Fi', 'Other']
+ART_SUBDIRS = ('Drawing', '3D Home', 'Blender', 'Notes', 'Inspire')
+
 CSS = b"""
-window, .dock { background: #1e1e20; border-top: 1px solid #2c2c30; }
-button { min-height: 56px; min-width: 150px; margin: 12px 4px; padding: 0 16px; font-size: 19px; font-weight: 600;
-         color: #a8a8ae; background: none; border: none; border-radius: 12px; box-shadow: none; }
-button:active { background: #3a3a40; }
-button.running { color: #e8e8ec; background-image: linear-gradient(#d9a441, #d9a441);
-                 background-size: 28px 4px; background-position: 50% 88%; background-repeat: no-repeat; }
-button.front { color: #ffffff; background-color: #34343a; }
+window, .dock { background: #1e1e20; border-top: 1px solid #2e2e34; }
+.dock button { min-height: 58px; min-width: 112px; margin: 9px 4px; padding: 0 16px; font-size: 18px; font-weight: 600;
+               color: #b4b4bc; background: #26262b; border: none; border-radius: 12px; box-shadow: none; }
+.dock button:active { background: #3e3e46; }
+.dock button.running { color: #f0f0f4; background-image: linear-gradient(#d9a441, #d9a441);
+                       background-size: 30px 4px; background-position: 50% 90%; background-repeat: no-repeat; }
+.dock button.front { color: #ffffff; background-color: #383842; }
 @keyframes pulse { from { opacity: 1; } to { opacity: 0.4; } }
-button.opening { color: #ffffff; animation: pulse 0.7s ease-in-out infinite alternate; }
-button.power { min-width: 56px; padding: 0 14px; font-size: 20px; }
-button.tool { min-width: 72px; padding: 0 14px; font-size: 16px; }
-button.danger { color: #ff8a80; }
-label.status { color: #8e8e95; font-size: 16px; margin: 0 12px; }
-.kiosk-dialog { background: #202024; color: #f0f0f4; padding: 24px 28px 96px 28px; }
+.dock button.opening { color: #ffffff; animation: pulse 0.7s ease-in-out infinite alternate; }
+.dock button.menu-btn { min-width: 112px; background: #2f3542; color: #ffffff; }
+.dock label.status { color: #9a9aa4; font-size: 16px; font-weight: 600; margin: 0 8px; }
+.kiosk-dialog { background: #202024; color: #f0f0f4; padding: 20px 24px 24px 24px; }
 .kiosk-dialog label.heading { font-size: 24px; font-weight: 700; color: #ffffff; }
+.kiosk-dialog label.section { font-size: 15px; font-weight: 700; color: #d9a441; margin-top: 6px; }
 .kiosk-dialog label.muted { font-size: 16px; color: #b4b4bc; }
-.kiosk-dialog button { min-height: 48px; min-width: 0; margin: 4px; padding: 0 16px; font-size: 17px;
-                       color: #f0f0f4; background: #2e2e34; border-radius: 10px; }
+.kiosk-dialog button { min-height: 54px; min-width: 0; margin: 3px; padding: 0 18px; font-size: 18px; font-weight: 600;
+                       color: #f0f0f4; background: #2e2e36; border: none; border-radius: 12px; }
+.kiosk-dialog button:active { background: #444450; }
 .kiosk-dialog button.primary { background: #2f7d6d; color: #ffffff; }
+.kiosk-dialog button.danger { background: #6b2626; color: #ffd4d0; }
 .kiosk-dialog button.chip-on { background: #d9a441; color: #1a1a1c; }
 .kiosk-dialog entry, .kiosk-dialog textview { font-size: 18px; color: #ffffff; background: #141418;
-                                              border: 1px solid #3c3c44; border-radius: 10px; padding: 10px; }
+                                              border: 1px solid #44444e; border-radius: 10px; padding: 10px; }
 """
-NARROW = b"button { min-width: 0; padding: 0 10px; margin: 12px 2px; } label.status { font-size: 14px; margin: 0 6px; }"
+NARROW = b".dock button { min-width: 0; padding: 0 10px; font-size: 16px; } .dock label.status { font-size: 14px; margin: 0 4px; }"
+
+
+def is_labwc():
+    return 'labwc' in os.environ.get('XDG_CURRENT_DESKTOP', '').lower()
+
+
+def mem_status():
+    """Read live RAM and swap stats in MiB from /proc/meminfo."""
+    info = {}
+    try:
+        with open('/proc/meminfo', encoding='utf-8') as fh:
+            for line in fh:
+                parts = line.split()
+                if len(parts) >= 2:
+                    info[parts[0].rstrip(':')] = int(parts[1]) // 1024
+    except OSError:
+        return {'total': 4096, 'avail': 2048, 'swap_total': 0, 'swap_used': 0}
+    total = info.get('MemTotal', 4096)
+    avail = info.get('MemAvailable', info.get('MemFree', total // 2))
+    swap_total = info.get('SwapTotal', 0)
+    swap_used = max(0, swap_total - info.get('SwapFree', 0))
+    return {'total': total, 'avail': avail, 'swap_total': swap_total, 'swap_used': swap_used}
 
 
 def mem_total_mb():
+    return mem_status()['total']
+
+
+def can_launch_app(app_need_mb, other_running_count, ms=None):
+    """Return (allowed, reason) using live MemAvailable and swap pressure.
+
+    Never blocks launching the very first app (other_running_count == 0).
+    """
+    if other_running_count <= 0:
+        return True, ''
+    ms = ms or mem_status()
+    if ms['avail'] < app_need_mb:
+        return False, 'Only %d MB free (needs ~%d MB)' % (ms['avail'], app_need_mb)
+    if ms['swap_total'] > 0 and (ms['swap_used'] / ms['swap_total']) > 0.65:
+        return False, 'Memory swap is %d%% full' % round(100 * ms['swap_used'] / ms['swap_total'])
+    return True, ''
+
+
+def unit_rss_mb(unit):
+    """Return current RSS in MiB for a systemd user unit, or 0."""
     try:
-        for line in open('/proc/meminfo'):
-            if line.startswith('MemTotal:'):
-                return int(line.split()[1]) // 1024
-    except OSError:
+        out = subprocess.run(['systemctl', '--user', 'show', '-p', 'MemoryCurrent', '--value', unit],
+                             capture_output=True, text=True, timeout=2).stdout.strip()
+        if out.isdigit():
+            return max(1, int(out) // (1024 * 1024))
+    except (OSError, subprocess.SubprocessError):
         pass
-    return 4096
+    return 0
 
 
 LOW_RAM = mem_total_mb() < 2800
@@ -68,7 +132,7 @@ LOGICAL_H = [0]
 
 
 def dock_px(sh):
-    """True dock height in X11 physical pixels (e.g. 160px on a 2x HiDPI Surface, 80px on 1x displays)."""
+    """True dock height in X11 physical pixels (e.g. 152px on a 2x HiDPI Surface, 76px on 1x displays)."""
     if LOGICAL_H[0] > 0:
         return max(HEIGHT, round(HEIGHT * sh / LOGICAL_H[0]))
     return HEIGHT
@@ -94,7 +158,10 @@ def geom(win):
 
 
 def fit(win, rect=None):
-    """Size a main app window to rect=(x, y, w, h) or full screen above the dock."""
+    """Size a main app window to rect=(x, y, w, h), or maximize above the dock.
+
+    Under labwc, windows keep real titlebars (Minimize/Maximize/Close) and exclusive-zone bounds.
+    """
     try:
         sw, sh = map(int, xdo('getdisplaygeometry'))
     except ValueError:
@@ -104,10 +171,11 @@ def fit(win, rect=None):
         return
     x, y, w, h = g
     tx, ty, tw, th = rect if rect else (0, 0, sw, sh - dock_px(sh))
-    hints = subprocess.run(['xprop', '-id', win, '_MOTIF_WM_HINTS'], capture_output=True, text=True).stdout
-    if '0x2, 0x0, 0x0' not in hints:  # no title bar: no close or minimize buttons
-        subprocess.run(['xprop', '-id', win, '-f', '_MOTIF_WM_HINTS', '32c', '-set', '_MOTIF_WM_HINTS', '2, 0, 0, 0, 0'])
-        x = -1  # size it again: the frame changed
+    if not is_labwc():
+        hints = subprocess.run(['xprop', '-id', win, '_MOTIF_WM_HINTS'], capture_output=True, text=True).stdout
+        if '0x2, 0x0, 0x0' not in hints:
+            subprocess.run(['xprop', '-id', win, '-f', '_MOTIF_WM_HINTS', '32c', '-set', '_MOTIF_WM_HINTS', '2, 0, 0, 0, 0'])
+            x = -10
     if abs(x - tx) > 2 or abs(y - ty) > 2 or abs(w - tw) > 2 or abs(h - th) > 2:
         xdo('windowstate', '--remove', 'FULLSCREEN', win)
         xdo('windowstate', '--remove', 'MAXIMIZED_VERT', win)
@@ -126,7 +194,7 @@ def split_rects():
 
 
 def clamp_dialog(win):
-    """Keep modal/tool dialogs (Create New Document, Save, etc.) completely above the dock."""
+    """Keep modal/tool dialogs completely above the dock (fallback when not using labwc)."""
     try:
         sw, sh = map(int, xdo('getdisplaygeometry'))
     except ValueError:
@@ -183,10 +251,12 @@ def raise_app(wmclass):
     dlgs = [w for w in wins if is_dialog(w)]
     rect = rect_for(wmclass)
     for w in mains:
-        fit(w, rect)
+        if rect is not None or not is_labwc():
+            fit(w, rect)
         xdo('windowactivate', w)
     for w in dlgs:
-        clamp_dialog(w)
+        if not is_labwc():
+            clamp_dialog(w)
         xdo('windowactivate', w)
     return (dlgs or mains)[0]
 
@@ -214,9 +284,19 @@ def running(unit):
     return state(unit) not in ('inactive', 'failed', '')
 
 
+def polite_close_app(app):
+    """Politely ask an app's windows to close (allows unsaved-work prompt); stop unit if headless."""
+    wins = windows(app[2])
+    telemetry.emit('dock', 'app_close', attrs={'app': app[0], 'windows': len(wins)}, code='A16')
+    for win in wins:
+        subprocess.run(['wmctrl', '-ic', hex(int(win))])
+    if not wins:
+        subprocess.run(['systemctl', '--user', 'stop', app[1]])
+
+
 def start(app):
-    label, unit, wmclass, cmd = app
-    if cmd:  # a transient unit, so 70-daily.sh can count the time
+    label, unit, wmclass, cmd = app[:4]
+    if cmd:
         subprocess.Popen(['systemd-run', '--user', '--quiet', '--collect', '--unit=' + unit] + cmd)
     else:
         subprocess.Popen(['systemctl', '--user', 'start', unit])
@@ -244,28 +324,23 @@ def start(app):
     GLib.timeout_add(400, wait)
 
 
-def close_heavy(app):
-    """On <= 2 GB devices, politely ask another heavy app to close."""
-    wins = [w for w in windows(app[2]) if not is_dialog(w)]
-    for win in wins:
-        subprocess.run(['wmctrl', '-ic', hex(int(win))])
-    if not wins:
-        subprocess.run(['systemctl', '--user', 'stop', app[1]])
+def launch_dialog(flag, *extra):
+    """Launch a floating org.artkit.Dialog helper window (never squashed by dock rules)."""
+    subprocess.Popen([sys.executable, os.path.abspath(__file__), flag] + list(extra))
 
 
 def show(button, app):
-    """Switch to the tapped app immediately. Never closes Library or blocks behind a modal dialog."""
+    """Switch to the tapped app, checking live memory before starting a new app."""
     t0 = time.monotonic()
     prev = current_art[0][0]
     if app is LIB_APP and button is not None:
-        split_on[0] = False  # tapping Library directly shows it full-screen
+        split_on[0] = False
     elif app[1] in HEAVY:
         current_art[0] = app
     if app is not APPS[0]:
         drop(KRITA_FILE)
     switching[0] = None
-    was_running = running(app[1])
-    if was_running:
+    if running(app[1]):
         opening[0] = None
         if split_on[0] and app[1] in HEAVY:
             apply_split()
@@ -274,27 +349,17 @@ def show(button, app):
         telemetry.emit('dock', 'switch', attrs={'from': prev, 'to': app[0], 'running': True, 'split': split_on[0]},
                        duration_ms=(time.monotonic() - t0) * 1000, code='A01' if button is not None else None)
         return
+    others_running = [a for a in APPS if a is not app and running(a[1])]
+    ms = mem_status()
+    ok, reason = can_launch_app(app[4], len(others_running), ms=ms)
+    if not ok and button is not None:
+        telemetry.emit('dock', 'mem_limit_blocked', severity='WARN',
+                       attrs={'target': app[0], 'avail_mb': ms['avail'], 'swap_used_mb': ms['swap_used'],
+                              'reason': reason}, code='E04')
+        launch_dialog('--memory', app[0])
+        return
     telemetry.emit('dock', 'switch', attrs={'from': prev, 'to': app[0], 'running': False, 'split': split_on[0]},
                    duration_ms=(time.monotonic() - t0) * 1000, code='A01' if button is not None else None)
-    # Only close other heavy apps on very low RAM (< 2.8 GB), and never wait more than 3 seconds.
-    if LOW_RAM and app[1] in HEAVY:
-        others = [a for a in APPS if a is not app and a[1] in HEAVY and running(a[1])]
-        for a in others:
-            close_heavy(a)
-        if others:
-            switching[0] = app
-            give_up[0] = GLib.get_monotonic_time() + 3_000_000
-            def step():
-                target = switching[0]
-                if target is None:
-                    return False
-                if any(running(a[1]) for a in others) and GLib.get_monotonic_time() < give_up[0]:
-                    return True
-                switching[0] = None
-                start(target)
-                return False
-            GLib.timeout_add(300, step)
-            return
     start(app)
 
 
@@ -308,9 +373,6 @@ def toggle_split(button=None):
         raise_app(current_art[0][2])
 
 
-give_up = [0]
-
-
 def drop(path):
     try:
         os.remove(path)
@@ -318,25 +380,44 @@ def drop(path):
         pass
 
 
+def request_open_file(path, app_name='Krita'):
+    """Write an atomic open-file request for the dock (used by Library and File Manager)."""
+    os.makedirs(RUNDIR, exist_ok=True)
+    tmp = REQUEST + '.tmp'
+    with open(tmp, 'w', encoding='utf-8') as fh:
+        json.dump({'app': app_name, 'file': path}, fh)
+    os.replace(tmp, REQUEST)
+
+
 def on_request(monitor, f, other, event):
-    """The Library asks: open a file in Krita."""
+    """Library or File Manager asks to open a saved file in Krita, 3D Home, or Blender."""
     if event not in (Gio.FileMonitorEvent.CREATED, Gio.FileMonitorEvent.CHANGES_DONE_HINT,
                      Gio.FileMonitorEvent.MOVED_IN, Gio.FileMonitorEvent.RENAMED) or not os.path.exists(REQUEST):
         return
     try:
         os.replace(REQUEST, REQUEST + '.taken')
-        req = json.load(open(REQUEST + '.taken'))
+        with open(REQUEST + '.taken', encoding='utf-8') as fh:
+            req = json.load(fh)
     except (OSError, ValueError):
         return
-    krita = APPS[0]
-    telemetry.emit('dock', 'open_file_request', attrs={'krita_active': state(krita[1]) == 'active'}, code='A11')
-    if state(krita[1]) == 'active':
-        subprocess.Popen(['/opt/art-kit/dock/krita-open', req['file']], env=dict(os.environ, QT_QPA_PLATFORM='xcb'))
-        raise_app(krita[2])
+    fpath = req.get('file', '')
+    app_name = req.get('app', 'Krita')
+    telemetry.emit('dock', 'open_file_request', attrs={'app': app_name, 'ext': os.path.splitext(fpath)[1].lower()}, code='A11')
+    if app_name == '3D Home' and fpath:
+        subprocess.Popen(['flatpak', 'run', 'com.sweethome3d.Sweethome3d', fpath])
+        raise_app(APPS[1][2])
+    elif app_name == 'Blender' and fpath:
+        subprocess.Popen(['flatpak', 'run', 'org.blender.Blender', fpath])
+        raise_app(APPS[2][2])
     else:
-        with open(KRITA_FILE, 'w') as fh:
-            fh.write(req['file'])
-        show(None, krita)
+        krita = APPS[0]
+        if state(krita[1]) == 'active':
+            subprocess.Popen(['/opt/art-kit/dock/krita-open', fpath], env=dict(os.environ, QT_QPA_PLATFORM='xcb'))
+            raise_app(krita[2])
+        else:
+            with open(KRITA_FILE, 'w', encoding='utf-8') as fh:
+                fh.write(fpath)
+            show(None, krita)
     drop(REQUEST + '.taken')
 
 
@@ -361,12 +442,15 @@ def _emit_rate_limited(event, attrs, min_interval_s=5.0):
 
 
 def dock_state_snapshot():
+    ms = mem_status()
     return {
+        'wm': 'labwc' if is_labwc() else 'gnome-kiosk',
         'active_art_app': current_art[0][0],
         'split_on': split_on[0],
         'opening': opening[0][0] if opening[0] else '',
         'logical_h': LOGICAL_H[0],
-        'low_ram': LOW_RAM,
+        'mem_avail_mb': ms['avail'],
+        'swap_used_mb': ms['swap_used'],
         'front_class': front_class(),
     }
 
@@ -377,21 +461,18 @@ def front_class():
 
 
 def mark(buttons):
-    """Show which apps run and which one is in front; keep main windows and dialogs above the dock."""
-    if (not switching[0] and not opening[0] and GLib.get_monotonic_time() - last_start[0] > 10_000_000
-            and not any(running(a[1]) for a in APPS)):
-        telemetry.emit('dock', 'auto_recover', severity='WARN', attrs={'app': APPS[0][0]}, code='E04')
-        show(None, APPS[0])  # she quit the last app: open Krita again
+    """Update dock running/front indicators; enforce split geometry (and fallback bounds on gnome-kiosk)."""
     front = front_class()
     active = (xdo('getactivewindow') or [None])[0]
-    for b, (label, unit, wmclass, cmd) in buttons:
+    for b, app in buttons:
+        label, unit, wmclass = app[:3]
         if split_on[0] and (wmclass == LIB_APP[2] or wmclass == current_art[0][2]):
             for w in windows(wmclass):
-                if is_dialog(w):
-                    clamp_dialog(w)
-                else:
+                if not is_dialog(w):
                     fit(w, rect_for(wmclass))
-        elif active and re.search(wmclass, front):
+                elif not is_labwc():
+                    clamp_dialog(w)
+        elif not is_labwc() and active and re.search(wmclass, front):
             if is_dialog(active):
                 clamp_dialog(active)
             else:
@@ -404,7 +485,7 @@ def mark(buttons):
         (b.add_css_class if opening[0] and opening[0][0] == label else b.remove_css_class)('opening')
     if split_btn_ref[0] is not None:
         (split_btn_ref[0].add_css_class if split_on[0] else split_btn_ref[0].remove_css_class)('front')
-        split_btn_ref[0].set_label('Hide Guide' if split_on[0] else '◫ Guide')
+        split_btn_ref[0].set_label('Exit Split' if split_on[0] else '◫ Split')
     return True
 
 
@@ -434,16 +515,16 @@ def ago(t):
     return 'just now' if m < 1 else '%d min ago' % m if m < 60 else '%d h ago' % (m // 60) if m < 2880 else '%d days ago' % (m // 1440)
 
 
-def backup_text():
+def backup_text(compact=False):
     try:
-        word, when = open(STATE).read().split()[:2]
+        word, when = open(STATE, encoding='utf-8').read().split()[:2]
         if word == 'ok':
-            return '✓ Backed up ' + ago(datetime.datetime.fromisoformat(when))
+            return '✓' if compact else '✓ Backed up ' + ago(datetime.datetime.fromisoformat(when))
         if word == 'sync':
-            return '↻ Syncing'
+            return '↻' if compact else '↻ Syncing backup…'
     except (OSError, ValueError):
         pass
-    return '✗ Not backed up'
+    return '✗' if compact else '✗ Not backed up'
 
 
 def battery_text(upower):
@@ -453,30 +534,242 @@ def battery_text(upower):
     present = upower.get_cached_property('IsPresent')
     if pct is None or present is None or not present.unpack():
         return ''
-    return 'Battery %d%%' % pct.unpack()
+    return '%d%%' % pct.unpack()
 
 
-def wifi_status_label():
+def wifi_connected_ssid():
     try:
         out = subprocess.run(['nmcli', '-t', '-f', 'TYPE,STATE,CONNECTION', 'dev', 'status'],
                              capture_output=True, text=True, timeout=2).stdout
         for line in out.splitlines():
             parts = line.split(':', 2)
             if len(parts) == 3 and parts[0] == 'wifi' and parts[1] == 'connected' and parts[2]:
-                return 'Wi-Fi ✓'
+                return parts[2]
     except (OSError, subprocess.SubprocessError):
         pass
-    return 'Wi-Fi'
+    return ''
+
+
+# ---------- My Art File Manager helpers (scoped strictly to ~/Art) ----------
+
+def art_root():
+    return os.path.realpath(os.path.expanduser(os.environ.get('ART_KIT_ART_DIR', '~/Art')))
+
+
+def ensure_art_folders(base=None):
+    root = os.path.realpath(base) if base else art_root()
+    os.makedirs(root, exist_ok=True)
+    for sub in ART_SUBDIRS:
+        os.makedirs(os.path.join(root, sub), exist_ok=True)
+    return root
+
+
+def safe_art_path(rel='', base=None):
+    """Resolve `rel` inside `~/Art`. Raises ValueError on any traversal outside."""
+    root = os.path.realpath(base) if base else art_root()
+    cand = os.path.realpath(os.path.join(root, rel or ''))
+    if cand != root and not cand.startswith(root + os.sep):
+        raise ValueError('Path outside Art folder')
+    return cand
+
+
+def file_app_for(filename):
+    ext = os.path.splitext(filename)[1].lower()
+    if ext in ('.kra', '.png', '.jpg', '.jpeg', '.webp', '.ora', '.psd'):
+        return 'Krita'
+    if ext == '.sh3d':
+        return '3D Home'
+    if ext == '.blend':
+        return 'Blender'
+    if ext in ('.txt', '.md'):
+        return 'Note'
+    return ''
+
+
+def list_art_entries(rel='', base=None):
+    """List non-hidden folders and files inside ~/Art/<rel>, folders first then newest files."""
+    folder = safe_art_path(rel, base=base)
+    root = os.path.realpath(base) if base else art_root()
+    dirs, files = [], []
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        return []
+    for name in names:
+        if name.startswith('.'):
+            continue
+        full = os.path.join(folder, name)
+        try:
+            st = os.stat(full)
+        except OSError:
+            continue
+        rel_path = os.path.relpath(full, root)
+        item = {
+            'name': name,
+            'rel': rel_path,
+            'path': full,
+            'is_dir': os.path.isdir(full),
+            'size': st.st_size,
+            'mtime': st.st_mtime,
+            'app': 'Folder' if os.path.isdir(full) else (file_app_for(name) or 'File'),
+        }
+        (dirs if item['is_dir'] else files).append(item)
+    dirs.sort(key=lambda x: x['name'].lower())
+    files.sort(key=lambda x: x['mtime'], reverse=True)
+    return dirs + files
+
+
+def trash_art_file(rel, base=None):
+    """Move a file/folder inside ~/Art into ~/Art/.Trash so accidental deletes can be recovered."""
+    root = os.path.realpath(base) if base else art_root()
+    src = safe_art_path(rel, base=root)
+    if src == root:
+        raise ValueError('Cannot delete root Art folder')
+    trash = os.path.join(root, '.Trash')
+    os.makedirs(trash, exist_ok=True)
+    dst = os.path.join(trash, '%d-%s' % (int(time.time()), os.path.basename(src)))
+    shutil.move(src, dst)
+    return dst
+
+
+def _fmt_size(n):
+    if n < 1024:
+        return '%d B' % n
+    if n < 1024 * 1024:
+        return '%.0f KB' % (n / 1024)
+    return '%.1f MB' % (n / (1024 * 1024))
+
+
+# ---------- Floating Tool Dialogs (run under org.artkit.Dialog) ----------
+
+def _dialog_win(app, title, w=680, h=580):
+    win = Gtk.Window(application=app, title=title, decorated=True)
+    win.set_default_size(w, h)
+    return win
+
+
+def open_menu_dialog(app):
+    """Unified dropdown menu: Wi-Fi, Backup, Open Apps & Memory, Report, Power."""
+    telemetry.emit('dock', 'menu_open', code='A03')
+    win = _dialog_win(app, 'Art Kit Menu', 640, 620)
+    root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, css_classes=['kiosk-dialog'])
+    hdr = Gtk.Box(spacing=10)
+    hdr.append(Gtk.Label(label='Art Kit Menu', xalign=0, hexpand=True, css_classes=['heading']))
+    close_btn = Gtk.Button(label='Close')
+    wire_tap(close_btn, lambda *_: win.destroy())
+    hdr.append(close_btn)
+    root.append(hdr)
+
+    # Wi-Fi & Backup status cards
+    ssid = wifi_connected_ssid()
+    wifi_btn = Gtk.Button(label='Wi-Fi: %s  →  Change network' % (ssid if ssid else 'Not connected'),
+                          css_classes=['primary'] if ssid else [])
+    wire_tap(wifi_btn, lambda *_: (launch_dialog('--wifi'), win.destroy()))
+    root.append(wifi_btn)
+
+    root.append(Gtk.Label(label='Backup: ' + backup_text(compact=False), xalign=0, css_classes=['muted']))
+
+    # Open Apps & Memory
+    ms = mem_status()
+    used = max(0, ms['total'] - ms['avail'])
+    root.append(Gtk.Label(label='OPEN APPS & MEMORY  (%d MB free of %d MB)' % (ms['avail'], ms['total']),
+                          xalign=0, css_classes=['section']))
+    apps_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+    root.append(apps_box)
+
+    def render_running():
+        c = apps_box.get_first_child()
+        while c:
+            nxt = c.get_next_sibling()
+            apps_box.remove(c)
+            c = nxt
+        any_on = False
+        for a in APPS:
+            if running(a[1]):
+                any_on = True
+                rss = unit_rss_mb(a[1])
+                row = Gtk.Box(spacing=8)
+                lbl_txt = '%s  (%d MB)' % (a[0], rss) if rss else a[0]
+                row.append(Gtk.Label(label=lbl_txt, xalign=0, hexpand=True))
+                cb = Gtk.Button(label='Close ' + a[0])
+                wire_tap(cb, lambda _, target=a: (polite_close_app(target), GLib.timeout_add(900, lambda: (render_running(), False)[1])))
+                row.append(cb)
+                apps_box.append(row)
+        if not any_on:
+            apps_box.append(Gtk.Label(label='No apps open right now.', xalign=0, css_classes=['muted']))
+    render_running()
+
+    # Tools
+    root.append(Gtk.Label(label='TOOLS', xalign=0, css_classes=['section']))
+    tools_row = Gtk.Box(spacing=8, homogeneous=True)
+    files_btn = Gtk.Button(label='My Files')
+    rep_btn = Gtk.Button(label='Report a problem')
+    wire_tap(files_btn, lambda *_: (launch_dialog('--files'), win.destroy()))
+    wire_tap(rep_btn, lambda *_: (launch_dialog('--report'), win.destroy()))
+    tools_row.append(files_btn)
+    tools_row.append(rep_btn)
+    root.append(tools_row)
+
+    # Power (2-tap confirm on Shut down)
+    root.append(Gtk.Label(label='POWER', xalign=0, css_classes=['section']))
+    pwr_row = Gtk.Box(spacing=8, homogeneous=True)
+    armed = [False]
+    shut_btn = Gtk.Button(label='Shut down', css_classes=['danger'])
+
+    def do_power(_, action):
+        telemetry.emit('dock', 'power_action', attrs={'action': action}, code='A11')
+        win.destroy()
+        subprocess.Popen(['systemctl', action, '-i', '--no-ask-password'])
+
+    def tap_shutdown(*_):
+        if not armed[0]:
+            armed[0] = True
+            shut_btn.set_label('Tap again to Shut down')
+            return
+        do_power(None, 'poweroff')
+
+    sleep_btn = Gtk.Button(label='Sleep')
+    restart_btn = Gtk.Button(label='Restart')
+    wire_tap(sleep_btn, do_power, 'suspend')
+    wire_tap(restart_btn, do_power, 'reboot')
+    wire_tap(shut_btn, tap_shutdown)
+    pwr_row.append(sleep_btn)
+    pwr_row.append(restart_btn)
+    pwr_row.append(shut_btn)
+    root.append(pwr_row)
+
+    win.set_child(root)
+    win.present()
+
+
+def open_memory_dialog(app, target_name):
+    """Friendly memory guard dialog: let the kid close an open app before starting another."""
+    ms = mem_status()
+    win = _dialog_win(app, 'Memory is almost full', 620, 480)
+    root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14, css_classes=['kiosk-dialog'])
+    root.append(Gtk.Label(label='Close an app first', xalign=0, css_classes=['heading']))
+    root.append(Gtk.Label(
+        label='Only %d MB of memory is free. Close one of these apps so %s runs smoothly (unsaved work will ask to save):'
+              % (ms['avail'], target_name or 'the app'),
+        xalign=0, wrap=True, css_classes=['muted']))
+    for a in APPS:
+        if running(a[1]):
+            rss = unit_rss_mb(a[1])
+            lbl = 'Close %s (%d MB)' % (a[0], rss) if rss else ('Close ' + a[0])
+            btn = Gtk.Button(label=lbl, css_classes=['primary'])
+            wire_tap(btn, lambda _, target=a: (polite_close_app(target), win.destroy()))
+            root.append(btn)
+    cancel = Gtk.Button(label='Cancel')
+    wire_tap(cancel, lambda *_: win.destroy())
+    root.append(cancel)
+    win.set_child(root)
+    win.present()
 
 
 def open_wifi_dialog(app, on_status_change):
-    """Open a touch- and pen-friendly Wi-Fi picker above the dock."""
-    if getattr(app, '_wifi_win', None):
-        app._wifi_win.present()
-        return
+    """Touch- and pen-friendly Wi-Fi picker."""
     telemetry.emit('dock', 'wifi_open', code='A03')
-    win = Gtk.Window(application=app, title='Art Kit Wi-Fi', decorated=False)
-    app._wifi_win = win
+    win = _dialog_win(app, 'Wi-Fi', 680, 600)
     root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14, css_classes=['kiosk-dialog'])
     hdr = Gtk.Box(spacing=10)
     hdr.append(Gtk.Label(label='Wi-Fi', xalign=0, hexpand=True, css_classes=['heading']))
@@ -507,10 +800,11 @@ def open_wifi_dialog(app, on_status_change):
 
     selected_ssid = ['']
     scanning = [False]
+    alive = [True]
 
     def close_dialog(*_):
+        alive[0] = False
         telemetry.emit('dock', 'wifi_close', code='A16')
-        app._wifi_win = None
         win.destroy()
 
     def connect_to(ssid, password=None):
@@ -534,7 +828,7 @@ def open_wifi_dialog(app, on_status_change):
                            code='A13' if ok else 'E03')
 
             def done():
-                if app._wifi_win is not win:
+                if not alive[0]:
                     return False
                 if ok:
                     status.set_text('Connected to %s ✓' % ssid)
@@ -602,7 +896,7 @@ def open_wifi_dialog(app, on_status_change):
 
             def done():
                 scanning[0] = False
-                if app._wifi_win is win:
+                if alive[0]:
                     populate(nets)
                 return False
             GLib.idle_add(done)
@@ -620,24 +914,153 @@ def open_wifi_dialog(app, on_status_change):
     wire_tap(pw_cancel, lambda *_: (pw_box.set_visible(False), telemetry.emit('dock', 'wifi_cancel', code='A15')))
     wire_tap(scan_btn, lambda *_: refresh(rescan=True))
     wire_tap(close_btn, close_dialog)
-    win.connect('close-request', lambda *_: (setattr(app, '_wifi_win', None), False)[1])
+    win.connect('close-request', lambda *_: (alive.__setitem__(0, False), False)[1])
     win.set_child(root)
     win.present()
     refresh(rescan=True)
 
 
-REPORT_CATEGORIES = ['Pen / Touch', 'Screen / Bar', 'App stuck', 'Lesson', 'Wi-Fi', 'Other']
+def open_files_dialog(app):
+    """Kid-safe My Art file manager scoped strictly to ~/Art."""
+    ensure_art_folders()
+    telemetry.emit('dock', 'files_open', code='A14')
+    win = _dialog_win(app, 'My Art Files', 780, 620)
+    root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, css_classes=['kiosk-dialog'])
+    hdr = Gtk.Box(spacing=8)
+    title_lbl = Gtk.Label(label='My Art', xalign=0, hexpand=True, css_classes=['heading'])
+    up_btn = Gtk.Button(label='↑ Up')
+    new_dir_btn = Gtk.Button(label='+ Folder')
+    close_btn = Gtk.Button(label='Close')
+    hdr.append(title_lbl)
+    hdr.append(up_btn)
+    hdr.append(new_dir_btn)
+    hdr.append(close_btn)
+    root.append(hdr)
+
+    status = Gtk.Label(label='Tap a folder to open it, or tap an artwork to open it in its app.', xalign=0, wrap=True, css_classes=['muted'])
+    root.append(status)
+
+    input_box = Gtk.Box(spacing=8, visible=False)
+    input_entry = Gtk.Entry(hexpand=True)
+    input_ok = Gtk.Button(label='Save', css_classes=['primary'])
+    input_cancel = Gtk.Button(label='Cancel')
+    input_box.append(input_entry)
+    input_box.append(input_ok)
+    input_box.append(input_cancel)
+    root.append(input_box)
+
+    list_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+    scroll = Gtk.ScrolledWindow(vexpand=True, hexpand=True)
+    scroll.set_child(list_box)
+    root.append(scroll)
+
+    cur_rel = ['']
+    pending_action = [None]
+
+    def render():
+        input_box.set_visible(False)
+        rel = cur_rel[0]
+        title_lbl.set_text('My Art' + (' / ' + rel if rel else ''))
+        up_btn.set_sensitive(bool(rel))
+        c = list_box.get_first_child()
+        while c:
+            nxt = c.get_next_sibling()
+            list_box.remove(c)
+            c = nxt
+        entries = list_art_entries(rel)
+        if not entries:
+            list_box.append(Gtk.Label(label='This folder is empty. Save work from Krita, 3D Home, or Blender into ~/Art.',
+                                      xalign=0, wrap=True, css_classes=['muted']))
+            return
+        for item in entries:
+            row = Gtk.Box(spacing=6)
+            when = datetime.datetime.fromtimestamp(item['mtime']).strftime('%b %d %H:%M')
+            icon = '📁 ' if item['is_dir'] else '🎨 ' if item['app'] == 'Krita' else '🏠 ' if item['app'] == '3D Home' else '🧊 ' if item['app'] == 'Blender' else '📝 '
+            meta = '' if item['is_dir'] else ('   (%s · %s · %s)' % (item['app'], _fmt_size(item['size']), when))
+            open_btn = Gtk.Button(label=icon + item['name'] + meta, hexpand=True)
+
+            def on_open(_, it=item):
+                if it['is_dir']:
+                    cur_rel[0] = it['rel']
+                    render()
+                    return
+                target = file_app_for(it['name'])
+                if target in ('Krita', '3D Home', 'Blender'):
+                    request_open_file(it['path'], target)
+                    status.set_text('Opening in %s…' % target)
+                    GLib.timeout_add(600, lambda: (win.destroy(), False)[1])
+                elif target == 'Note':
+                    try:
+                        txt = open(it['path'], encoding='utf-8', errors='replace').read(4000)
+                        status.set_text(txt or '(empty note)')
+                    except OSError as exc:
+                        status.set_text('Could not read file: %s' % exc)
+                else:
+                    status.set_text('Saved file: %s' % it['name'])
+
+            ren_btn = Gtk.Button(label='Rename')
+            del_btn = Gtk.Button(label='Delete', css_classes=['danger'])
+
+            def ask_rename(_, it=item):
+                pending_action[0] = ('rename', it)
+                input_entry.set_text(it['name'])
+                input_box.set_visible(True)
+                input_entry.grab_focus()
+
+            def do_delete(_, it=item):
+                try:
+                    trash_art_file(it['rel'])
+                    telemetry.emit('dock', 'files_trash', attrs={'is_dir': it['is_dir']}, code='A11')
+                    status.set_text('Moved "%s" to Trash.' % it['name'])
+                    render()
+                except (OSError, ValueError) as exc:
+                    status.set_text('Could not delete: %s' % exc)
+
+            wire_tap(open_btn, on_open)
+            wire_tap(ren_btn, ask_rename)
+            wire_tap(del_btn, do_delete)
+            row.append(open_btn)
+            row.append(ren_btn)
+            row.append(del_btn)
+            list_box.append(row)
+
+    def submit_input(*_):
+        act = pending_action[0]
+        name = input_entry.get_text().strip().replace('/', '_')
+        if not act or not name or name.startswith('.'):
+            status.set_text('Enter a valid name.')
+            return
+        try:
+            if act[0] == 'newdir':
+                dst = safe_art_path(os.path.join(cur_rel[0], name))
+                os.makedirs(dst, exist_ok=False)
+                status.set_text('Created folder "%s".' % name)
+            elif act[0] == 'rename':
+                it = act[1]
+                parent = os.path.dirname(it['rel'])
+                dst = safe_art_path(os.path.join(parent, name))
+                os.rename(it['path'], dst)
+                status.set_text('Renamed to "%s".' % name)
+            render()
+        except (OSError, ValueError) as exc:
+            status.set_text('Error: %s' % exc)
+
+    wire_tap(up_btn, lambda *_: (cur_rel.__setitem__(0, os.path.dirname(cur_rel[0])), render()))
+    wire_tap(new_dir_btn, lambda *_: (pending_action.__setitem__(0, ('newdir', None)), input_entry.set_text(''), input_box.set_visible(True), input_entry.grab_focus()))
+    wire_tap(input_ok, submit_input)
+    input_entry.connect('activate', submit_input)
+    wire_tap(input_cancel, lambda *_: input_box.set_visible(False))
+    wire_tap(close_btn, lambda *_: win.destroy())
+    win.set_child(root)
+    win.present()
+    render()
 
 
 def open_report_dialog(app):
-    """Open a simple problem report dialog that saves a reproducible report to the spool."""
-    if getattr(app, '_report_win', None):
-        app._report_win.present()
-        return
+    """Simple problem report dialog that saves a reproducible report to the spool."""
     telemetry.emit('dock', 'report_open', code='A03')
-    win = Gtk.Window(application=app, title='Report a problem', decorated=False)
-    app._report_win = win
-    root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14, css_classes=['kiosk-dialog'])
+    win = _dialog_win(app, 'Report a problem', 700, 580)
+    root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, css_classes=['kiosk-dialog'])
     hdr = Gtk.Box(spacing=10)
     hdr.append(Gtk.Label(label='Report a problem', xalign=0, hexpand=True, css_classes=['heading']))
     send_btn = Gtk.Button(label='Send report', css_classes=['primary'])
@@ -648,7 +1071,7 @@ def open_report_dialog(app):
 
     root.append(Gtk.Label(label='What kind of problem?', xalign=0, css_classes=['muted']))
     chosen = [REPORT_CATEGORIES[0]]
-    cat_box = Gtk.Box(spacing=6)
+    cat_box = Gtk.FlowBox(max_children_per_line=3, selection_mode=Gtk.SelectionMode.NONE)
     cat_buttons = []
 
     def select_cat(_, name):
@@ -675,10 +1098,6 @@ def open_report_dialog(app):
     status = Gtk.Label(label='', xalign=0, wrap=True, css_classes=['muted'])
     root.append(status)
 
-    def close_dialog(*_):
-        app._report_win = None
-        win.destroy()
-
     def do_send(*_):
         buf = tv.get_buffer()
         text = buf.get_text(buf.get_start_iter(), buf.get_end_iter(), False).strip()
@@ -697,11 +1116,9 @@ def open_report_dialog(app):
                 ok, err = False, str(exc)
 
             def done():
-                if app._report_win is not win:
-                    return False
                 if ok:
                     status.set_text('Saved ✓ — will send automatically when online.')
-                    GLib.timeout_add_seconds(2, lambda: (close_dialog(), False)[1])
+                    GLib.timeout_add_seconds(2, lambda: (win.destroy(), False)[1])
                 else:
                     send_btn.set_sensitive(True)
                     status.set_text('Could not save report: %s' % err)
@@ -710,22 +1127,24 @@ def open_report_dialog(app):
         threading.Thread(target=worker, daemon=True).start()
 
     wire_tap(send_btn, do_send)
-    wire_tap(cancel_btn, lambda *_: (telemetry.emit('dock', 'report_cancel', code='A15'), close_dialog()))
-    win.connect('close-request', lambda *_: (setattr(app, '_report_win', None), False)[1])
+    wire_tap(cancel_btn, lambda *_: (telemetry.emit('dock', 'report_cancel', code='A15'), win.destroy()))
     win.set_child(root)
     win.present()
     tv.grab_focus()
 
 
+# ---------- Dock Bar Activation ----------
+
 def on_activate(app):
     if app.get_active_window():
         return
+    ensure_art_folders()
     provider = Gtk.CssProvider()
     mon = Gdk.Display.get_default().get_monitors().get_item(0)
     if mon:
         LOGICAL_H[0] = mon.get_geometry().height
-    telemetry.emit('dock', 'start', attrs={'logical_h': LOGICAL_H[0], 'low_ram': LOW_RAM})
-    provider.load_from_data(CSS + (NARROW if mon and mon.get_geometry().width < 1200 else b''))
+    telemetry.emit('dock', 'start', attrs={'logical_h': LOGICAL_H[0], 'low_ram': LOW_RAM, 'wm': 'labwc' if is_labwc() else 'gnome-kiosk'})
+    provider.load_from_data(CSS + (NARROW if mon and mon.get_geometry().width < 1100 else b''))
     Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), provider,
                                               Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
     box = Gtk.Box(spacing=0)
@@ -739,78 +1158,29 @@ def on_activate(app):
         wire_tap(b, on_app_tap, a, control_key='app:' + a[0])
         box.append(b)
         buttons.append((b, a))
-    split_btn = Gtk.Button(label='◫ Guide')
+
+    files_btn = Gtk.Button(label='Files')
+    wire_tap(files_btn, lambda *_: launch_dialog('--files'), control_key='files')
+    box.append(files_btn)
+
+    split_btn = Gtk.Button(label='◫ Split')
     split_btn_ref[0] = split_btn
     def on_split_tap(btn):
         toggle_split(btn)
         GLib.timeout_add(300, lambda: mark(buttons) and False)
     wire_tap(split_btn, on_split_tap, control_key='guide')
     box.append(split_btn)
+
     box.append(Gtk.Box(hexpand=True))
+
     battery = Gtk.Label(css_classes=['status'])
     backup = Gtk.Label(css_classes=['status'])
     box.append(battery)
     box.append(backup)
 
-    wifi_btn = Gtk.Button(label=wifi_status_label(), css_classes=['tool'])
-    report_btn = Gtk.Button(label='Report', css_classes=['tool'])
-
-    def launch_dialog(flag):
-        # Launch as a separate GTK app (org.artkit.Dialog) so GNOME Kiosk's [dock] rule
-        # (match-class=org.artkit.Dock, height=80) never squashes dialogs into the 80px bottom bar.
-        subprocess.Popen([sys.executable, os.path.abspath(__file__), flag])
-        GLib.timeout_add_seconds(2, lambda: (wifi_btn.set_label(wifi_status_label()), False)[1])
-
-    wire_tap(wifi_btn, lambda *_: launch_dialog('--wifi'), control_key='wifi')
-    wire_tap(report_btn, lambda *_: launch_dialog('--report'), control_key='report')
-    box.append(wifi_btn)
-    box.append(report_btn)
-
-    # 2-tap inline power bar (works in the 80px dock with no Wayland popover clipping).
-    power_btn = Gtk.Button(label='⏻', css_classes=['power'])
-    power_bar = Gtk.Box(spacing=0, visible=False)
-    hide_id = [0]
-
-    def close_power(*_):
-        if hide_id[0]:
-            GLib.source_remove(hide_id[0])
-            hide_id[0] = 0
-        power_bar.set_visible(False)
-        power_btn.set_visible(True)
-        wifi_btn.set_visible(True)
-        report_btn.set_visible(True)
-        battery.set_visible(True)
-        backup.set_visible(True)
-        return False
-
-    def open_power(*_):
-        telemetry.emit('dock', 'power_menu_open', code='A03')
-        power_btn.set_visible(False)
-        wifi_btn.set_visible(False)
-        report_btn.set_visible(False)
-        battery.set_visible(False)
-        backup.set_visible(False)
-        power_bar.set_visible(True)
-        if hide_id[0]:
-            GLib.source_remove(hide_id[0])
-        hide_id[0] = GLib.timeout_add_seconds(10, close_power)
-
-    def do_power(_, action):
-        telemetry.emit('dock', 'power_action', attrs={'action': action}, code='A11')
-        close_power()
-        subprocess.Popen(['systemctl', action, '-i', '--no-ask-password'])
-
-    for lbl, act, cls in [('Sleep', 'suspend', ['power']), ('Restart', 'reboot', ['power']),
-                          ('Shut down', 'poweroff', ['power', 'danger'])]:
-        pb = Gtk.Button(label=lbl, css_classes=cls)
-        wire_tap(pb, do_power, act)
-        power_bar.append(pb)
-    cancel_btn = Gtk.Button(label='✕', css_classes=['power'])
-    wire_tap(cancel_btn, lambda *_: (telemetry.emit('dock', 'power_cancel', code='A15'), close_power()))
-    power_bar.append(cancel_btn)
-    wire_tap(power_btn, open_power, control_key='power')
-    box.append(power_bar)
-    box.append(power_btn)
+    menu_btn = Gtk.Button(label='☰ Menu', css_classes=['menu-btn'])
+    wire_tap(menu_btn, lambda *_: launch_dialog('--menu'), control_key='menu')
+    box.append(menu_btn)
 
     try:
         upower = Gio.DBusProxy.new_for_bus_sync(
@@ -822,11 +1192,13 @@ def on_activate(app):
 
     def update():
         battery.set_text(battery_text(upower))
-        backup.set_text(backup_text())
-        wifi_btn.set_label(wifi_status_label())
+        backup.set_text(backup_text(compact=True))
+        ms = mem_status()
+        if ms['avail'] < 350:
+            _emit_rate_limited('mem_pressure', {'avail_mb': ms['avail'], 'swap_used_mb': ms['swap_used']}, min_interval_s=60.0)
         return True
     update()
-    GLib.timeout_add_seconds(60, update)
+    GLib.timeout_add_seconds(30, update)
     GLib.timeout_add_seconds(1, mark, buttons)
 
     os.makedirs(RUNDIR, exist_ok=True)
@@ -835,17 +1207,25 @@ def on_activate(app):
     app.monitor = monitor
 
     win = Gtk.ApplicationWindow(application=app, title='Dock', decorated=False, resizable=False)
+    if LayerShell is not None and LayerShell.is_supported():
+        LayerShell.init_for_window(win)
+        LayerShell.set_layer(win, LayerShell.Layer.TOP)
+        LayerShell.set_anchor(win, LayerShell.Edge.BOTTOM, True)
+        LayerShell.set_anchor(win, LayerShell.Edge.LEFT, True)
+        LayerShell.set_anchor(win, LayerShell.Edge.RIGHT, True)
+        LayerShell.auto_exclusive_zone_enable(win)
+        LayerShell.set_namespace(win, 'art-kit-dock')
     win.set_default_size(mon.get_geometry().width if mon else 1280, HEIGHT)
     win.set_child(box)
     win.present()
-    show(None, APPS[0])  # start with Krita in front
+    show(None, APPS[0])  # start with Krita
     if not os.path.exists(REQUEST) and os.path.exists(REQUEST + '.taken'):
         os.replace(REQUEST + '.taken', REQUEST)
     on_request(None, None, None, Gio.FileMonitorEvent.CREATED)
 
 
-def run_dialog_mode(mode):
-    """Run Wi-Fi or Report dialog under org.artkit.Dialog so [dock] window rules do not squash it."""
+def run_dialog_mode(mode, extra=None):
+    """Run Menu, Wi-Fi, Files, Report, or Memory dialog under org.artkit.Dialog."""
     dapp = Gtk.Application(application_id='org.artkit.Dialog')
 
     def on_dialog_activate(a):
@@ -858,16 +1238,22 @@ def run_dialog_mode(mode):
                                                   Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         if mode == '--wifi':
             open_wifi_dialog(a, lambda: None)
-        else:
+        elif mode == '--files':
+            open_files_dialog(a)
+        elif mode == '--report':
             open_report_dialog(a)
+        elif mode == '--memory':
+            open_memory_dialog(a, extra or '')
+        else:
+            open_menu_dialog(a)
 
     dapp.connect('activate', on_dialog_activate)
     dapp.run([])
 
 
 if __name__ == '__main__':
-    if len(sys.argv) > 1 and sys.argv[1] in ('--wifi', '--report'):
-        run_dialog_mode(sys.argv[1])
+    if len(sys.argv) > 1 and sys.argv[1] in ('--menu', '--wifi', '--files', '--report', '--memory'):
+        run_dialog_mode(sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else None)
     else:
         app = Gtk.Application(application_id='org.artkit.Dock')
         app.connect('activate', on_activate)

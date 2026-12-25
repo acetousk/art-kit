@@ -1,0 +1,16 @@
+#!/bin/sh
+# Art Kit labwc autostart: set 2x HiDPI on >= 2200px screens, export env to systemd --user, start dock.
+if command -v wlr-randr >/dev/null 2>&1; then
+  OUT=$(wlr-randr 2>/dev/null | awk 'NR==1{print $1}')
+  W=$(wlr-randr 2>/dev/null | awk '/current/{split($1,a,"x"); print a[1]; exit}')
+  if [ -n "$OUT" ] && [ "${W:-0}" -ge 2200 ]; then
+    wlr-randr --output "$OUT" --scale 2 >/dev/null 2>&1 || true
+  fi
+fi
+
+# Give systemd user services (art-dock, krita-kiosk, art-library, flatpak apps) the Wayland + X11 displays.
+systemctl --user import-environment WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_RUNTIME_DIR 2>/dev/null || true
+dbus-update-activation-environment --systemd WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP 2>/dev/null || true
+
+# Start the dock (which opens Krita).
+systemctl --user start art-dock.service >/dev/null 2>&1 || /usr/bin/python3 /opt/art-kit/dock/kiosk-dock.py &

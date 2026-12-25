@@ -86,9 +86,9 @@ fi
 systemctl restart 'iptsd@*' 2>/dev/null || true
 fi
 
-# 2. GNOME Kiosk (Wayland, one app) + Krita. No desktop. Wi-Fi for updates and admin.
-step 2 "GNOME Kiosk, Krita, and swap"
-dnf install -y --setopt=install_weak_deps=False gnome-kiosk gdm gnome-session \
+# 2. Wayland window manager (labwc + gtk4-layer-shell) + Krita. Real titlebars/Close/Resize, locked-down keys.
+step 2 "Window manager (labwc), Krita, and swap"
+dnf install -y --setopt=install_weak_deps=False labwc gtk4-layer-shell wlr-randr gdm \
   xorg-x11-server-Xwayland iio-sensor-proxy krita NetworkManager-wifi linux-firmware nftables
 # Build the MIME cache: without it GTK cannot load icons, and Krita's file dialog aborts (Ctrl+S crash).
 update-mime-database /usr/share/mime
@@ -115,7 +115,7 @@ step 3 "Kid account (autologin; no sudo, password locked)"
 id "$KID" >/dev/null 2>&1 || useradd -m "$KID"
 gpasswd -d "$KID" wheel >/dev/null 2>&1 || true
 case "$(passwd -S "$KID" 2>/dev/null | awk '{print $2}')" in L|LK) ;; *) passwd -l "$KID" ;; esac
-runuser -u "$KID" -- mkdir -p /home/$KID/Art/Drawing   # as the kid: root never writes through a path in her home
+runuser -u "$KID" -- mkdir -p "/home/$KID/Art/Drawing" "/home/$KID/Art/3D Home" "/home/$KID/Art/Blender" "/home/$KID/Art/Notes" "/home/$KID/Art/Inspire"
 cat > /etc/gdm/custom.conf <<EOF
 [daemon]
 AutomaticLoginEnable=True
@@ -124,34 +124,23 @@ EOF
 mkdir -p /var/lib/AccountsService/users
 printf '[User]\nSession=krita-kiosk\nSystemAccount=false\n' > /var/lib/AccountsService/users/$KID
 
-# 4. Session = GNOME Kiosk + Krita, the dock, and the Library app. Root-owned files; the kid cannot edit them.
-step 4 "Kiosk session files"
-#    Only one app runs at a time (less memory): the dock closes the open app before it starts the next one.
-#    If an app crashes, systemd starts it again. If the kid quits it, the dock opens Krita.
+# 4. Session = labwc (real stacking Wayland WM with locked-down keys) + Krita, Library, and dock.
+step 4 "Kiosk session files (labwc)"
+install -D -m 644 "$(dirname "$0")/labwc/rc.xml" /opt/art-kit/labwc/rc.xml
+install -D -m 755 "$(dirname "$0")/labwc/autostart" /opt/art-kit/labwc/autostart
+install -D -m 755 "$(dirname "$0")/labwc/session" /opt/art-kit/labwc/session
+install -D -m 644 "$(dirname "$0")/labwc/themerc" /usr/share/themes/ArtKit/openbox-3/themerc
 cat > /usr/share/wayland-sessions/krita-kiosk.desktop <<'EOF'
 [Desktop Entry]
-Name=Krita Kiosk
-Exec=gnome-session --session krita-kiosk
-TryExec=gnome-session
+Name=Art Kit
+Exec=/opt/art-kit/labwc/session
+TryExec=/usr/bin/labwc
 Type=Application
-DesktopNames=GNOME-Kiosk;GNOME;
-X-GDM-SessionRegisters=false
-EOF
-printf '[GNOME Session]\nName=Krita Kiosk\n' > /usr/share/gnome-session/sessions/krita-kiosk.session
-mkdir -p /etc/systemd/user/gnome-session@krita-kiosk.target.d
-cat > /etc/systemd/user/gnome-session@krita-kiosk.target.d/session.conf <<'EOF'
-[Unit]
-Requires=org.gnome.Kiosk.target
-Wants=art-dock.service
-Wants=org.gnome.SettingsDaemon.A11ySettings.target
-Wants=org.gnome.SettingsDaemon.MediaKeys.target
-Wants=org.gnome.SettingsDaemon.Power.target
+DesktopNames=labwc;wlroots;
 EOF
 cat > /etc/systemd/user/krita-kiosk.service <<'EOF'
 [Unit]
-Description=Krita (kiosk)
-BindsTo=gnome-session.target
-After=gnome-session.target
+Description=Krita (Art Kit)
 
 [Service]
 Environment=QT_QPA_PLATFORM=xcb
@@ -159,12 +148,9 @@ ExecStart=/opt/art-kit/dock/krita-open
 Restart=on-failure
 RestartSec=1
 EOF
-# Library app and dock (steps 12 and 14). All apps run on X11 (Xwayland): the dock raises them with xdotool.
 cat > /etc/systemd/user/art-library.service <<'EOF'
 [Unit]
-Description=Library app (kiosk)
-BindsTo=gnome-session.target
-After=gnome-session.target
+Description=Library app (Art Kit)
 
 [Service]
 Environment=GDK_BACKEND=x11
@@ -174,9 +160,7 @@ RestartSec=1
 EOF
 cat > /etc/systemd/user/art-dock.service <<'EOF'
 [Unit]
-Description=Dock (kiosk)
-BindsTo=gnome-session.target
-After=gnome-session.target
+Description=Dock (Art Kit)
 
 [Service]
 ExecStart=/usr/bin/python3 /opt/art-kit/dock/kiosk-dock.py
@@ -212,8 +196,18 @@ PY_SO=$(rpm -qla 'krita*' | grep -E 'kritapykrita\.so$' | paste -sd:)
 [ -n "$PY_SO" ] || { echo "ERROR: kritapykrita.so not found; check Krita's Python plugin by hand." >&2; exit 1; }
 echo "%_netsharedpath $PY_SO" > /etc/rpm/macros.kiosk
 echo "$PY_SO" | tr : '\n' | xargs rm -f
-# Krita defaults for 2 GB RAM + palm rejection (only pen paints on canvas; touch still pans/zooms).
-printf 'imageWidthDef=1920\nimageHeightDef=1200\nimageResolutionDef=150\nundoStackLimit=30\nAutoSaveInterval=300\ndisableTouchOnCanvas=true\n' > /etc/xdg/kritarc
+# Krita defaults for 2 GB RAM + palm rejection + default save folder in ~/Art/Drawing.
+cat > /etc/xdg/kritarc <<EOF
+imageWidthDef=1920
+imageHeightDef=1200
+imageResolutionDef=150
+undoStackLimit=30
+AutoSaveInterval=300
+disableTouchOnCanvas=true
+
+[FileDialog]
+LastUsedDir=/home/$KID/Art/Drawing
+EOF
 if [ -f "/home/$KID/.config/kritarc" ]; then
   if grep -q '^disableTouchOnCanvas=' "/home/$KID/.config/kritarc"; then
     runuser -u "$KID" -- sed -i 's/^disableTouchOnCanvas=.*/disableTouchOnCanvas=true/' "/home/$KID/.config/kritarc"

@@ -2,8 +2,12 @@
 
 This document defines the user flows, failure modes, invariants, and telemetry coverage for the Art Kit kiosk.
 
-## TODO
-- **Close windows:** Add a clean way for the user to close individual app or tool windows without getting stuck.
+## Window Management, Saving, and Memory
+
+- **Window manager (`labwc`):** Real stacking Wayland window manager with large (`40x40px`) Minimize, Maximize, and Close titlebar buttons, window move/resize/snap, centered floating dialogs, and locked-down keyboard/root rules (no terminal, launcher, or VT escape).
+- **Dock & `☰ Menu` dropdown:** Bottom `gtk4-layer-shell` exclusive bar with large touch targets (`Krita`, `3D Home`, `Blender`, `Library`, `Files`, `◫ Split`, compact battery/backup status, and one `☰ Menu` button holding Wi-Fi, Backup status, Open Apps + Close buttons, Report, and Power).
+- **Saving & My Art File Manager (`Files`):** All creative work saves inside `~/Art` (`Drawing`, `3D Home`, `Blender`, `Notes`, `Inspire`). Krita defaults to `~/Art/Drawing` with 5-minute autosave; Sweet Home 3D and Blender Flatpaks are sandboxed to `~/Art` (read-write) and `~/Library` (read-only). Tapping `Files` opens a scoped file manager for `~/Art` that reopens `.kra`/images in Krita, `.sh3d` in Sweet Home 3D, `.blend` in Blender, and moves deleted items safely to `~/Art/.Trash`.
+- **Live Memory Guard:** Before launching an additional app, the dock checks live `MemAvailable` and swap usage against per-app headroom (`Krita` 450 MB, `3D Home` 650 MB, `Blender` 850 MB, `Library` 300 MB). When memory is tight, it opens a friendly prompt to close an open app politely (allowing save prompts) instead of thrashing swap.
 
 ## Invariants
 

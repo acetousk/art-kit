@@ -1,0 +1,6 @@
+#!/bin/sh
+# Wayland session wrapper for GDM: starts labwc with root-owned Art Kit config.
+export XDG_CURRENT_DESKTOP=labwc
+export XDG_SESSION_TYPE=wayland
+export QT_QPA_PLATFORM=xcb
+exec /usr/bin/labwc -C /opt/art-kit/labwc -s /opt/art-kit/labwc/autostart

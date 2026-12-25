@@ -39,7 +39,7 @@ if [ ! -x "$CLI" ]; then
     curl -fsSL -o "$INST" https://installer.tresorit.com/tresorit_installer.run
     chmod 755 "$INST"
   fi
-  runuser -u "$ADMIN" -- sh "$INST"
+  printf 'n\nn\n' | runuser -u "$ADMIN" -- sh "$INST"
 fi
 
 # 3. Helper: root runs it. No argument: copy From Family, write the backup state. "nightly": ACLs + /etc copy.
@@ -112,8 +112,10 @@ Wants=network-online.target
 After=network-online.target
 
 [Service]
+Type=forking
 User=$ADMIN
-ExecStart=$TD/tresorit-daemon
+ExecStart=$CLI start
+ExecStop=$CLI stop
 Restart=on-failure
 
 [Install]
@@ -159,7 +161,13 @@ WantedBy=timers.target
 EOF
 systemctl daemon-reload
 /usr/local/sbin/art-kit-backup nightly   # first ACLs and /etc copy (after the units: they are in it)
+# Fedora SELinux blocks systemd (init_t) from executing user_home_t binaries; label bin_t.
+chcon -t bin_t "$TD/tresorit-daemon" "$TD/tresorit-cli" 2>/dev/null || true
 systemctl enable --now tresorit.service
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+  runuser -u "$ADMIN" -- "$CLI" status >/dev/null 2>&1 && break
+  sleep 1
+done
 
 # 6. Login. The password goes from stdin to the CLI through a pipe (printf is a shell builtin: not in ps).
 [ -t 0 ] && { printf 'Tresorit password for %s: ' "$TRESORIT_EMAIL" >&2; stty -echo; }

@@ -41,11 +41,11 @@ class TestGeometryFlows(unittest.TestCase):
 
     def test_dock_px_1x_and_2x_hidpi(self):
         dock.LOGICAL_H[0] = 912
-        self.assertEqual(dock.dock_px(1824), 160)
+        self.assertEqual(dock.dock_px(1824), 152)
         dock.LOGICAL_H[0] = 1080
-        self.assertEqual(dock.dock_px(1080), 80)
+        self.assertEqual(dock.dock_px(1080), 76)
         dock.LOGICAL_H[0] = 0
-        self.assertEqual(dock.dock_px(1824), 80)
+        self.assertEqual(dock.dock_px(1824), 76)
 
     def test_split_rects_leave_zero_overlap_with_dock(self):
         dock.LOGICAL_H[0] = 912
@@ -53,10 +53,10 @@ class TestGeometryFlows(unittest.TestCase):
             left, right = dock.split_rects()
         self.assertEqual(left[0], 0)
         self.assertEqual(left[1], 0)
-        self.assertEqual(left[3], 1824 - 160)
+        self.assertEqual(left[3], 1824 - 152)
         self.assertEqual(right[0], left[2])
         self.assertEqual(left[2] + right[2], 2736)
-        self.assertEqual(right[3], 1824 - 160)
+        self.assertEqual(right[3], 1824 - 152)
 
     def test_clamp_dialog_keeps_oversized_dialog_above_dock(self):
         dock.LOGICAL_H[0] = 912
@@ -77,7 +77,7 @@ class TestGeometryFlows(unittest.TestCase):
         move_call = next(c for c in calls if c[0] == 'windowmove')
         new_w, new_h = int(size_call[2]), int(size_call[3])
         new_x, new_y = int(move_call[2]), int(move_call[3])
-        self.assertLessEqual(new_y + new_h, 1824 - 160)
+        self.assertLessEqual(new_y + new_h, 1824 - 152)
         self.assertGreaterEqual(new_x, 16)
         self.assertGreaterEqual(new_y, 16)
         self.assertLessEqual(new_w, 2736 - 32)
@@ -257,16 +257,55 @@ class TestProblemReporterFlows(unittest.TestCase):
 
         fake_xprop = types.SimpleNamespace(stdout='_MOTIF_WM_HINTS(MOTIF_WM_HINTS) = 0x2, 0x0, 0x0, 0x0, 0x0')
         with mock.patch.object(dock, 'xdo', side_effect=fake_xdo), \
-             mock.patch.object(dock, 'geom', return_value=(-1, 0, 2736, 1664)), \
+             mock.patch.object(dock, 'geom', return_value=(-1, 0, 2736, 1672)), \
              mock.patch.object(dock.subprocess, 'run', return_value=fake_xprop):
             dock.fit('12345')
         self.assertFalse(any(c[0] in ('windowmove', 'windowsize') for c in calls))
 
-    def test_window_config_separates_dock_and_dialog_classes(self):
+    def test_window_config_and_labwc_lockdown(self):
         with open(os.path.join(ROOT, 'kiosk', 'dock', 'window-config.ini'), encoding='utf-8') as fh:
             ini = fh.read()
         self.assertIn('match-class=org.artkit.Dock', ini)
         self.assertIn('match-class=org.artkit.Dialog', ini)
+        with open(os.path.join(ROOT, 'kiosk', 'labwc', 'rc.xml'), encoding='utf-8') as fh:
+            rc = fh.read()
+        self.assertIn('iconify,maximize,close', rc)
+        self.assertNotIn('Execute', rc)
+        self.assertNotIn('Exit', rc)
+
+    def test_memory_guard_allows_first_app_and_blocks_under_pressure(self):
+        low = {'total': 3800, 'avail': 500, 'swap_total': 4000, 'swap_used': 500}
+        # First app always allowed even when RAM is tight.
+        self.assertTrue(dock.can_launch_app(850, 0, ms=low)[0])
+        # Second heavy app blocked when avail < need_mb.
+        ok, reason = dock.can_launch_app(850, 1, ms=low)
+        self.assertFalse(ok)
+        self.assertIn('500 MB', reason)
+        # Swap pressure > 65% blocks launching additional apps.
+        high_swap = {'total': 3800, 'avail': 1500, 'swap_total': 4000, 'swap_used': 3000}
+        self.assertFalse(dock.can_launch_app(450, 1, ms=high_swap)[0])
+        # Healthy headroom allows launch.
+        healthy = {'total': 3800, 'avail': 1600, 'swap_total': 4000, 'swap_used': 400}
+        self.assertTrue(dock.can_launch_app(850, 1, ms=healthy)[0])
+
+    def test_file_manager_scoping_and_trash(self):
+        root = dock.ensure_art_folders(self.tmp.name)
+        sample = os.path.join(root, 'Drawing', 'cat.kra')
+        with open(sample, 'wb') as fh:
+            fh.write(b'test')
+        entries = dock.list_art_entries('Drawing', base=root)
+        self.assertEqual([e['name'] for e in entries], ['cat.kra'])
+        self.assertEqual(entries[0]['app'], 'Krita')
+        self.assertEqual(dock.file_app_for('room.sh3d'), '3D Home')
+        self.assertEqual(dock.file_app_for('donut.blend'), 'Blender')
+        # Traversal outside ~/Art is rejected.
+        with self.assertRaises(ValueError):
+            dock.safe_art_path('../../etc/passwd', base=root)
+        # Delete moves to ~/Art/.Trash rather than permanent unlink.
+        trashed = dock.trash_art_file('Drawing/cat.kra', base=root)
+        self.assertFalse(os.path.exists(sample))
+        self.assertTrue(os.path.isfile(trashed))
+        self.assertIn('.Trash', trashed)
 
     def test_reporter_noop_when_unconfigured(self):
         sent, failed = reporter.process_spool(conf_path=os.path.join(self.tmp.name, 'nope.conf'),
