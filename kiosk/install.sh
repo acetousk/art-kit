@@ -27,7 +27,15 @@ curl -fsSI --max-time 10 https://fedoraproject.org >/dev/null 2>&1 || {
   echo 'ERROR: no internet. Connect Wi-Fi first: sudo nmcli device wifi connect "<SSID>" password "<password>"' >&2
   exit 1
 }
-step() { printf '\n==> [%s/15] %s\n' "$1" "$2"; }
+FINISH_ONLY=no
+case "${1:-}" in
+  --finish) FINISH_ONLY=yes ;;
+  "") ;;
+  *) echo "Usage: sudo sh kiosk/install.sh [--finish]" >&2; exit 1 ;;
+esac
+step() { printf '\n==> [%s/16] %s\n' "$1" "$2"; }
+
+if [ "$FINISH_ONLY" = no ]; then
 
 # 1. linux-surface kernel (Surface devices only): pen (iptsd), touch, Wi-Fi fixes.
 if [ "$SURFACE" = yes ]; then
@@ -264,9 +272,132 @@ sed "s/MONITOR/$MON/" "$(dirname "$0")/dock/window-config.ini" > /usr/local/shar
 # 14. Daily page for the family at 21:00. The backup (60-backup.sh) needs the Tresorit installer: manual step i.
 step 14 "Daily summary job"
 sh "$(dirname "$0")/70-daily.sh"
+fi
 
-# 15. Final lockdown (applied last so an interrupted install still boots to a normal text login as $ADMIN).
-step 15 "Final lockdown (kiosk autologin, disable TTYs/USB, lock $ADMIN password)"
+# 15. Interactive setup: root/GRUB passwords, Tailscale SSH (QR), agent logins (QR/browser), T3 Code.
+step 15 "Passwords, Tailscale SSH, agent logins, and T3 Code"
+if [ -t 0 ] && [ "${NONINTERACTIVE:-0}" != 1 ]; then
+  command -v qrencode >/dev/null 2>&1 || dnf install -y -q qrencode >/dev/null 2>&1 || true
+  HAS_GUI=no
+  if [ "${SUDO_USER:-}" = "$ADMIN" ] && [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] && command -v xdg-open >/dev/null 2>&1; then
+    HAS_GUI=yes
+  fi
+  ask() {
+    if [ "$2" = y ]; then printf '%s [Y/n]: ' "$1"; else printf '%s [y/N]: ' "$1"; fi
+    read -r ans || ans=""
+    case "${ans:-$2}" in [Yy]*) return 0 ;; *) return 1 ;; esac
+  }
+  as_admin() { su - "$ADMIN" -c "PATH=\"\$HOME/.local/bin:\$PATH\"; $1"; }
+  as_admin_qr() {
+    python3 -c '
+import fcntl, os, pty, re, select, shlex, shutil, subprocess, sys, termios, tty
+user, cmd, gui = sys.argv[1], sys.argv[2], sys.argv[3] == "yes"
+env_pass = ""
+if gui:
+    for k in ("DISPLAY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS"):
+        v = os.environ.get(k)
+        if v: env_pass += "export %s=%s; " % (k, shlex.quote(v))
+argv = ["su", "-", user, "-c", env_pass + "PATH=\"$HOME/.local/bin:$PATH\"; " + cmd]
+if not shutil.which("qrencode"):
+    sys.exit(subprocess.call(argv))
+ANSI = re.compile(r"\x1b(?:\[[0-9;?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\))")
+URL = re.compile(r"https://[^\s\"\x27<>)\]]+")
+fmt = "ANSI" if os.environ.get("TERM") == "linux" else "ANSIUTF8"
+m, s = pty.openpty()
+is_tty = sys.stdin.isatty()
+if is_tty:
+    try: fcntl.ioctl(s, termios.TIOCSWINSZ, fcntl.ioctl(0, termios.TIOCGWINSZ, b"\x00" * 8))
+    except OSError: pass
+pid = os.fork()
+if pid == 0:
+    os.setsid(); os.close(m)
+    for fd in (0, 1, 2): os.dup2(s, fd)
+    if s > 2: os.close(s)
+    os.execvp(argv[0], argv)
+os.close(s)
+old = termios.tcgetattr(0) if is_tty else None
+if is_tty: tty.setraw(0)
+buf, seen = "", set()
+def flush_qr(text):
+    for u in URL.findall(ANSI.sub("", text)):
+        u = u.rstrip(".,;:")
+        if u not in seen:
+            seen.add(u)
+            qr = subprocess.run(["qrencode", "-t", fmt, "-m", "1", u], capture_output=True).stdout
+            if qr: os.write(1, b"\r\n" + qr.replace(b"\n", b"\r\n") + b"\r\n")
+try:
+    while True:
+        r, _, _ = select.select([m, 0] if is_tty else [m], [], [], 0.2)
+        if not r:
+            if buf: flush_qr(buf); buf = ""
+            continue
+        if 0 in r:
+            d = os.read(0, 1024)
+            if d: os.write(m, d)
+        if m in r:
+            try: d = os.read(m, 4096)
+            except OSError: break
+            if not d: break
+            os.write(1, d)
+            buf += d.decode("utf-8", "ignore")
+            if "\n" in buf:
+                head, buf = buf.rsplit("\n", 1); flush_qr(head)
+    if buf: flush_qr(buf)
+finally:
+    if old is not None: termios.tcsetattr(0, termios.TCSADRAIN, old)
+    os.close(m)
+_, st = os.waitpid(pid, 0)
+sys.exit(os.waitstatus_to_exitcode(st))
+' "$ADMIN" "$1" "$HAS_GUI"
+  }
+
+  case "$(passwd -S root 2>/dev/null | awk '{print $2}')" in
+    P|PS) ask "Root password already set. Change it?" n && passwd root || true ;;
+    *) echo "Set root password:"; passwd root ;;
+  esac
+  if [ -s /boot/grub2/user.cfg ]; then
+    ask "GRUB password already set. Change it?" n && grub2-setpassword || true
+  else
+    echo "Set GRUB password:"
+    grub2-setpassword
+  fi
+  if tailscale ip -4 >/dev/null 2>&1; then
+    echo "Tailscale connected ($(tailscale ip -4 | head -n 1))."
+  else
+    echo "Tailscale SSH — scan the QR code on your phone:"
+    tailscale up --ssh --qr
+  fi
+  echo "Reminder: disable key expiry for '$HOST' in Tailscale, and test: ssh $ADMIN@$HOST true"
+
+  if [ "$HAS_GUI" = yes ]; then
+    AGY_LOGIN="agy login"; CODEX_LOGIN="codex login"; T3_UP="t3 up"
+  else
+    AGY_LOGIN="agy login --no-browser"; CODEX_LOGIN="codex login --device-auth"; T3_UP="t3 up --headless"
+  fi
+  for spec in \
+    "Claude Code|claude|claude auth status|claude auth login" \
+    "Antigravity|agy|agy login --status|$AGY_LOGIN" \
+    "Codex|codex|codex login status|$CODEX_LOGIN"
+  do
+    IFS='|' read -r label bin check_cmd login_cmd <<EOF
+$spec
+EOF
+    as_admin "command -v $bin >/dev/null 2>&1" || continue
+    if as_admin "$check_cmd >/dev/null 2>&1"; then
+      echo "$label: already signed in."
+    elif ask "Sign in to $label?" y; then
+      as_admin_qr "$login_cmd" || echo "$label login skipped (re-run: sudo sh kiosk/install.sh --finish)."
+    fi
+  done
+  if as_admin "command -v t3 >/dev/null 2>&1" && ask "Start T3 Code ($T3_UP) for $ADMIN?" y; then
+    as_admin_qr "$T3_UP" || echo "t3 up skipped (re-run: sudo sh kiosk/install.sh --finish)."
+  fi
+else
+  echo "Non-interactive shell: run 'sudo sh kiosk/install.sh --finish' interactively before rebooting."
+fi
+
+# 16. Final lockdown (applied last, after Tailscale and logins, so an interruption never locks you out).
+step 16 "Final lockdown (kiosk autologin, disable TTYs/USB, lock $ADMIN password)"
 echo 'kernel.sysrq = 0' > /etc/sysctl.d/90-kiosk.conf
 mkdir -p /etc/systemd/logind.conf.d
 printf '[Login]\nNAutoVTs=0\nReserveVT=0\n' > /etc/systemd/logind.conf.d/kiosk.conf
@@ -276,11 +407,18 @@ systemctl enable gdm
 runuser -u "$ADMIN" -- sudo -n true || { echo "ERROR: passwordless sudo failed for $ADMIN; keeping password." >&2; exit 1; }
 case "$(passwd -S "$ADMIN" 2>/dev/null | awk '{print $2}')" in L|LK) ;; *) passwd -l "$ADMIN" ;; esac
 
-cat <<EOF
-
-Done. Run this BEFORE you reboot (walks you through passwords, Tailscale, Claude/Antigravity/Codex logins, and T3 Code):
-  sudo sh kiosk/finish.sh
-EOF
+echo ""
+echo "Done."
+if [ "$SURFACE" = yes ]; then
+  echo "Surface reminders after reboot:"
+  echo "  1. Blue MokManager screen: Enroll MOK -> Continue -> Yes -> password: surface -> Reboot."
+  echo "  2. Surface UEFI (Volume Up + Power): Secure Boot -> Microsoft & 3rd-party CA, set UEFI password, turn off USB boot."
+else
+  echo "After reboot: enter UEFI, set a UEFI password, and turn off USB boot."
+fi
+if [ -t 0 ] && [ "${NONINTERACTIVE:-0}" != 1 ] && ask "Reboot into the kiosk now?" n; then
+  reboot
+fi
 
 # MANUAL STEPS (do a-d BEFORE you reboot, because reboot locks out local login):
 # a. Root password: long, only you know it.  ->  passwd root

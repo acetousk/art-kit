@@ -50,27 +50,21 @@ sudo sh kiosk/install.sh
 
 Run it with `sh`. The file is not marked as a program.
 
-This step takes a long time. The library download is about 3 GB. The script prints `[1/15]` through `[15/15]` and live download/render progress.
+This step takes a long time. The library download is about 3 GB. The script prints `[1/16]` through `[16/16]` with live download/render progress, then walks you through passwords, Tailscale QR login, agent logins, T3 Code, and reboot.
 
 Normal messages during the run:
 - **`Locking password for user ...`**: expected. The kid account auto-logs in with no password. `$ADMIN` uses Tailscale SSH with passwordless `sudo`.
 - **Surface MOK message**: expected. `surface-secureboot` queues a signing key for **MokManager** on the next reboot (explained below).
 
-**You should see:** `Done. Run this BEFORE you reboot` followed by `sudo sh kiosk/finish.sh`.
+**You should see:** `Done.` followed by the reboot prompt.
 
-If the script stops (or you press **Ctrl+C**), run `sudo sh kiosk/install.sh` again. It skips finished steps and resumes downloads.
+If the script stops (or you press **Ctrl+C**), run `sudo sh kiosk/install.sh` again. It skips finished steps and resumes downloads. To re-run only the passwords/logins part, run `sudo sh kiosk/install.sh --finish`.
 
 To undo the kiosk lockdown at any time, run `sudo sh kiosk/uninstall.sh` (keeps `/home/$KID/Art`, Tailscale, and the cached Library; add `--purge-library` to delete the Library cache too). Safe to run more than once.
 
-## 5. Manual steps (or run `kiosk/finish.sh`)
+## 5. Manual steps (handled automatically by `install.sh`)
 
-Run the guided helper **before you reboot** (it walks you through steps **a**–**d**, skips anything already done, and signs in headlessly with links/codes):
-
-```sh
-sudo sh kiosk/finish.sh
-```
-
-Or run the steps by hand below. Do steps **a** through **d** before you reboot. After reboot, the device auto-logs in to the kiosk with no local terminal, so Tailscale SSH is your way back in.
+`install.sh` prompts you for steps **a** through **d** before locking down and rebooting. You only need these commands if you ran non-interactively or skipped a step (or re-run `sudo sh kiosk/install.sh --finish`).
 
 | Step | What to do | Command | You should see |
 |---|---|---|---|
