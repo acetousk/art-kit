@@ -51,7 +51,7 @@ ssh $ADMIN@$HOST true
 | Restart the device | `sudo reboot` | [7-maintenance.md](7-maintenance.md) |
 | Add lessons and images | Run `library/build-library.sh` | [7-maintenance.md](7-maintenance.md) |
 | Check failed services | `systemctl --failed` | [8-when-stuck.md](8-when-stuck.md) |
-| Run an agent | Use T3 Code on the device as `$ADMIN` (sign in with `sudo sh kiosk/install.sh --finish`) | — |
+| Run an agent | Use T3 Code on the device as `$ADMIN` (from your main computer: `ssh -t $ADMIN@$HOST 'sudo sh ~/art-kit/kiosk/install.sh --agents'`) | — |
 
 ## 5. Safety
 
