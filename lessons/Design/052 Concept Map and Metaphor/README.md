@@ -19,6 +19,7 @@ Hass page 44: read the steps for a concept map and the first devices. Page 45: r
 3. Type "Green Hands" in the center with the Text Tool. Circle it.
 4. Add ten words around it with the Text Tool, such as seed, hand, soil, sun, and bee.
 5. Join them with lines. Add three sub-words to at least three of them.
+   You should see: a branching web of related words around the center.
 6. Pick three words. For each, write a metaphor: "a hand is a leaf".
 7. Use the Freehand Brush Tool. Draw 12 tiny thumbnails of marks from the metaphors.
 8. Mix words and images. Do not judge yet.

@@ -19,7 +19,7 @@ Dow page 48: read the first column about variation. Page 49: see the examples of
 3. Pick the Straight Line Tool. Draw one vertical line that splits the rectangle into two unequal parts.
 4. Draw two horizontal lines across the wider part. Make the three parts unequal.
 5. Draw one horizontal line across the thin part.
-   You should see a set of different boxes that still fit.
+   You should see: a set of different boxes that still fit.
 6. Make the largest box black, with the Fill Tool.
 7. Make a second copy of the design. Move the first vertical line to a new place.
 8. Make a third copy. Use a curved line from the Bezier Curve Tool to change one cut.

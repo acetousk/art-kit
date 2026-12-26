@@ -23,7 +23,7 @@ Page 61, Figure 3.8 at the middle: see a texture close up. Page 62: read what gl
 7. Box 4: fill it with small circles that touch.
 8. Box 5: fill it with wavy lines, like water.
 9. Box 6: scribble dense and rough, like stone.
-   You should see six different surfaces made from dots and lines.
+   You should see: six different surfaces made from dots and lines.
 10. Pick the Text Tool. Under each box, write one word for how it feels: smooth, bumpy, soft, and so on.
 11. Press Ctrl + S. Save as ~/Art/Design/004-textures.kra.
 

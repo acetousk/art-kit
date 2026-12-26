@@ -137,7 +137,12 @@ img { -webkit-user-drag: none; }
 .lesson ol > li { counter-increment: step; position: relative; margin: 0 0 14px; padding: 8px 0 8px 58px; border-bottom: 1px solid #e3d8c2; }
 .lesson ol > li::before { content: counter(step); position: absolute; left: 0; top: 6px; width: 42px; height: 42px; border-radius: 50%;
   font: 600 22px/42px var(--head); text-align: center; color: #fbe9d0; background: var(--oxblood); }
-.see { display: block; margin-top: 4px; font-style: italic; color: #2e5a3a; }
+.see { display: inline-block; margin-top: 6px; padding: 2px 10px; border-radius: 6px; font-style: normal; font-weight: 600; color: #1f4d31; background: #e3f1e5; }
+.lesson .checklist { list-style: none; padding-left: 0; }
+.lesson .checklist li { position: relative; padding: 10px 14px 10px 54px; margin: 8px 0; border: 1px solid #d7cbb2; border-radius: 8px; background: #fffdf7; cursor: pointer; }
+.lesson .checklist li::before { content: "☐"; position: absolute; left: 16px; top: 8px; font-size: 26px; line-height: 1.2; color: #7a2630; background: none; width: auto; height: auto; border-radius: 0; }
+.lesson .checklist li.checked { background: #e8f4ea; border-color: #6ca37b; }
+.lesson .checklist li.checked::before { content: "☑"; color: #1f5c37; }
 .source { margin: 18px 0 0; font-size: 15px; line-height: 1.4; color: #6a5f52; }
 .empty { max-width: 1060px; margin: 30px auto; display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
 .empty p { width: 100%; margin: 0; font: 28px var(--head); color: #fbefd0; }

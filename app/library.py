@@ -160,7 +160,8 @@ class Library:
     def topics(self):
         t, done = os.path.join(self.lib, 'Tutorials'), self.done()
         out = []
-        order = ['Drawing', 'Painting', 'Revoy', 'Design', 'Lettering', 'Interior Design', '3D Drawing']
+        order = ['Drawing', 'Painting', 'Nature and Landscapes', 'Anime and Storybook',
+                 'Revoy', 'Design', 'Lettering', 'Interior Design', '3D Drawing']
         key = lambda n: (order.index(n) if n in order else len(order), n)
         for name in sorted(os.listdir(t), key=key) if os.path.isdir(t) else []:
             ls = self.lessons(name, done)
@@ -207,14 +208,36 @@ class Library:
         i = [l['dir'] for l in ls].index(dir)
         nums = re.findall(r'\d{3}', head.get('Builds on', ''))  # the last one is the one just before
         first = next(({'dir': l['dir'], 'title': l['title']} for l in ls if nums and l['num'] == max(nums)), None)
-        make = re.sub(r'~/Art/([^/]+)/([^/\s]+\.\w+)', r'<b>\2</b> in your \1 folder', html.escape(head.get('You make', '')))
-        html_ = re.sub(r'(You should see:)', r'<span class="see">\1</span>', markdown.markdown('\n'.join(body)))
+        make_raw = head.get('You make', '')
+        make = re.sub(r'~/Art/([^/]+)/([^/\s]+\.\w+)', r'<b>\2</b> in your \1 folder', html.escape(make_raw))
+        m_kra = re.search(r'~/Art/([^/\n]+/[^/\s]+\.kra)\b', make_raw)
+        make_rel = m_kra.group(1) if m_kra else ''
+        make_exists = bool(make_rel and os.path.isfile(os.path.join(self.art, make_rel)))
+        html_ = re.sub(r'You should see:?\s*', '<span class="see">✓ You should see: </span>', markdown.markdown('\n'.join(body)))
         return {'topic': topic, 'label': LABELS.get(topic, topic), 'dir': dir, 'title': ls[i]['title'], 'num': ls[i]['num'],
                 'done': ls[i]['done'], 'html': html_, 'pages': pages, 'other': other,
-                'make': make, 'time': head.get('Time', ''), 'first': first,
+                'make': make, 'make_rel': make_rel, 'make_exists': make_exists, 'time': head.get('Time', ''), 'first': first,
                 'builds': head.get('Builds on', '') if len(nums) > 1 else '',  # more than one: show them all
                 'source': '; '.join(x for x in (head.get('Read', ''), source.strip()) if x),
                 'prev': ls[i - 1]['dir'] if i > 0 else '', 'next': ls[i + 1]['dir'] if i + 1 < len(ls) else ''}
+
+    def start_lesson(self, rel):
+        """Create ~/Art/<rel> from blank.kra if missing, then open it in Krita (zero manual path typing)."""
+        if not rel or not rel.lower().endswith('.kra'):
+            raise ValueError('not a Krita lesson file')
+        dst = self.inside(rel, self.art)
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        if not os.path.exists(dst):
+            tpl = next((t for t in ('/opt/art-kit/dock/blank.kra',
+                                    '/usr/share/krita/templates/texture/.source/Texture2048x20488bitsrgb.kra')
+                        if os.path.isfile(t)), None)
+            if tpl:
+                tmp = dst + '.tmp'
+                shutil.copyfile(tpl, tmp)
+                os.chmod(tmp, 0o644)
+                os.replace(tmp, dst)
+        self.launch(['krita', dst] if os.path.exists(dst) else ['krita'])
+        return {'ok': True, 'name': os.path.basename(dst)}
 
     def mark_done(self, topic, dir):
         os.makedirs(self.art, exist_ok=True)
@@ -380,6 +403,7 @@ class Library:
                 f = {'topics': lambda: self.topics(),
                      'lessons': lambda: self.lessons(q['topic']),
                      'lesson': lambda: self.lesson(q['topic'], q['dir']),
+                     'start_lesson': lambda: self.start_lesson(q['rel']),
                      'done': lambda: self.mark_done(q['topic'], q['dir']),
                      'page': lambda: self.book_page(q['book'], int(q['page'])),
                      'collections': lambda: self.collections(),

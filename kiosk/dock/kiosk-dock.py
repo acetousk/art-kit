@@ -45,7 +45,8 @@ HEAVY = {'krita-kiosk.service', 'art-sweethome3d.service', 'art-blender.service'
 LIB_APP = APPS[3]
 SPLIT_RATIO = 0.36  # left 36% = Library guide, right 64% = active art app
 REPORT_CATEGORIES = ['Pen / Touch', 'Window / Bar', 'App stuck', 'Saving / Files', 'Wi-Fi', 'Other']
-ART_SUBDIRS = ('Drawing', '3D Home', 'Blender', 'Notes', 'Inspire')
+ART_SUBDIRS = ('Drawing', 'Painting', 'Nature and Landscapes', 'Anime and Storybook',
+               'Revoy', 'Design', 'Lettering', 'Interior Design', '3D Home', 'Blender', 'Notes', 'Inspire')
 
 CSS = b"""
 window, .dock { background: #1e1e20; border-top: 1px solid #2e2e34; }

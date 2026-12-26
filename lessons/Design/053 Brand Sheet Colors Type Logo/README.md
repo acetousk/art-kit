@@ -20,7 +20,7 @@ Hass page 59: read the last paragraph on palettes. Page 73: read the sentence on
 4. Pick three colors: one dominant, one accent, one neutral. Use rules from lessons 026 and 027.
 5. Make three swatches with the Rectangle Tool. Name each one with the Text Tool.
 6. Add a tint of the dominant color as a fourth swatch.
-   You should see a small, calm palette.
+   You should see: a small, calm palette.
 7. Pick two fonts that contrast, such as a serif for titles and a sans serif for text.
 8. Write a sample title and a sample paragraph in them.
 9. Show the logo on the dominant color, on white, and on dark.

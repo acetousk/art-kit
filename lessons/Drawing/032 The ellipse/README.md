@@ -18,6 +18,7 @@ PDF 26, Figs. 13–14: a cylinder raised to the eye level. PDF 27, Fig. 15: the 
 4. Pick the Freehand Brush Tool and a pencil preset.
 5. On the guide, draw a short flat line. This is the top of a can at your eye level.
 6. Below the guide, draw four ellipses. Make each one lower and rounder than the one above.
+   You should see: the ellipses open wider the farther they sit below the eye-level line.
 7. Mark the long and short lines inside each ellipse. They must cross in the middle at a right angle.
 8. Check: are both halves of each ellipse the same? Look at one end and then the other.
 9. Rotate the canvas with the 4 or 6 key. Look at the ellipses from another side. Press 5 to reset.

@@ -21,6 +21,7 @@ Dow page 71: see how book covers use two tones. Page 72: read the flower exercis
 5. Choose the best one. Delete the others.
 6. Draw the subject big, with lines that cut the page into uneven spaces.
 7. Fill spaces with black, white, and one gray. Use the Fill Tool. Keep every area flat.
+   You should see: clear, bold light and dark shapes with no gray smudges.
 8. Check balance. If the page feels heavy on one side, move or add a shape.
 9. Pick the Text Tool. Add a Title, a Subtitle, and a short text block. Set Font Size for each.
 10. Align all text to one guide. Use Shift + S to snap.

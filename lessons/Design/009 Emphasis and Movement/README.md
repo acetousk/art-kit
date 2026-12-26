@@ -18,14 +18,14 @@ Page 73: read the Emphasis paragraph, then the start of Movement and Figure 3.18
 2. Add a Vector Layer. Pick the Ellipse Tool. Draw a big dark circle in the lower left.
 3. Draw a second circle behind it, smaller and a lighter color, a little up and right.
 4. Draw a third circle, smaller and lighter again. Make five circles in all.
-   You should see a path rising to the upper right.
+   You should see: a path rising to the upper right.
 5. Pick the Shape Selection Tool. In the Arrange docker, use Bring to front and Lower.
 6. Order the circles so the biggest is in front.
 7. Add one tiny bright shape, such as a yellow triangle, at the end of the path.
 8. Squint at the page. Which shape wins first? Is it the one you want?
 9. Add a title with the Text Tool in the upper right. Keep it small and dark.
 10. Now test the opposite. Save, then flip the page with Image ‣ Mirror Image Horizontally. Look at it.
-   You should see the movement now go to the upper left, and feel less forward.
+   You should see: the movement now go to the upper left, and feel less forward.
 11. Press Ctrl + Z to undo the flip. Press Ctrl + S. Save as ~/Art/Design/009-emphasis-movement.kra.
 
 ## Check your work

@@ -20,8 +20,8 @@ Look at the Timeline at the bottom. Each diamond shape is a keyframe. The curren
 6. Click frame 2 in the Timeline.
 7. Draw the ball a little to the right.
 8. Click frame 3. Draw the ball a little further right.
-9. You should see: three keyframes in the Timeline, one for each drawn frame.
-10. Save the file as ~/Art/3D Drawing/025-2d-template.blend.
+   You should see: three keyframes in the Timeline, one for each drawn frame.
+9. Save the file as ~/Art/3D Drawing/025-2d-template.blend.
 
 ## Check your work
 - Does each drawn frame have a keyframe?

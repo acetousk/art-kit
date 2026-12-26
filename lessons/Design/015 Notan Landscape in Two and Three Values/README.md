@@ -19,12 +19,12 @@ Dow page 79: read how landscape is first treated as a design. Page 92 and 93: re
 3. Add a Paint Layer under the lines. Name it "two values".
 4. Fill the sky white. Fill the ground black with the Fill Tool.
 5. Fill the tree black or white so it stands out from what is behind it.
-   You should see strong shapes with no gray.
+   You should see: strong shapes with no gray.
 6. Press Ctrl + S. Save as ~/Art/Design/015-notan-landscape.kra.
 7. Duplicate the layer. Name it "three values". Rename the first to keep it.
 8. Pick a middle gray. Use the Fill Tool to fill the hill with gray.
 9. Fill the sun or moon with the lightest tone and the nearest tree with black.
-   You should see a feeling of distance.
+   You should see: a feeling of distance.
 10. Draw a small scale of three boxes: white, gray, black, next to the picture.
 11. Press Ctrl + S. Save as ~/Art/Design/015-notan-landscape.kra.
 

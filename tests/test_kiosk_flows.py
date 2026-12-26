@@ -445,6 +445,35 @@ class TestProblemReporterFlows(unittest.TestCase):
         self.assertTrue(os.path.isfile(new_path))
         self.assertNotEqual(new_path, created)
 
+    def test_new_nature_and_anime_courses_and_lesson_start_api(self):
+        import glob
+        sys.path.insert(0, os.path.join(ROOT, 'app'))
+        import library as libmod
+        books_map = json.load(open(os.path.join(ROOT, 'app', 'books-map.json'), encoding='utf-8'))
+        lessons_root = os.path.join(ROOT, 'lessons')
+        nature = glob.glob(os.path.join(lessons_root, 'Nature and Landscapes', '[0-9][0-9][0-9] *', 'README.md'))
+        anime = glob.glob(os.path.join(lessons_root, 'Anime and Storybook', '[0-9][0-9][0-9] *', 'README.md'))
+        self.assertEqual(len(nature), 35)
+        self.assertEqual(len(anime), 35)
+        all_md = glob.glob(os.path.join(lessons_root, '*', '[0-9][0-9][0-9] *', 'README.md'))
+        self.assertEqual(len(all_md), 375)
+        for md in all_md:
+            with open(md, encoding='utf-8') as fh:
+                txt = fh.read()
+            self.assertIn('You should see:', txt, f'missing checkpoint in {md}')
+            for line in txt.splitlines():
+                if line.startswith('**Read:**'):
+                    for src, nums in libmod.parse_read(line):
+                        if nums:
+                            self.assertIn(src, books_map, f'unmapped book {src!r} in {md}')
+        # Verify Library.start_lesson creates topic folder and launches Krita cleanly.
+        launched = []
+        lib = libmod.Library(self.tmp.name, launch=lambda argv: launched.append(argv))
+        r = lib.start_lesson('Nature and Landscapes/001-test.kra')
+        self.assertTrue(r['ok'])
+        self.assertTrue(os.path.isdir(os.path.join(self.tmp.name, 'Art', 'Nature and Landscapes')))
+        self.assertEqual(launched[0][0], 'krita')
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -23,7 +23,7 @@ Page 84: re-read the four traits of the Japanese print influence. Page 62: read 
 7. Add the title with the Text Tool in display type. Add a subtitle.
 8. Add the details in a small text block. Align it to a guide.
 9. Add the call to action, such as "Come on Friday".
-   You should see a clear path: attract, interest, action.
+   You should see: a clear path: attract, interest, action.
 10. Squint and step back. Check the focal point, the balance, and the type levels.
 11. Fix one weak area.
 12. Press Ctrl + S. Save as ~/Art/Design/042-event-poster.kra.

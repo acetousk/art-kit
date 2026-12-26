@@ -21,8 +21,8 @@ Look at the Drawing Plane pop-over in the Draw Mode header. Look at the Canvas o
 7. Open the Drawing Plane pop-over. Choose Top (X-Y).
 8. Draw a second square. Check that it lies flat on the other grid.
 9. Turn Canvas off again to hide the grid.
-10. You should see: two squares on two different planes.
-11. Save the file as ~/Art/3D Drawing/006-planes.blend.
+   You should see: two squares on two different planes.
+10. Save the file as ~/Art/3D Drawing/006-planes.blend.
 
 ## Check your work
 - Did the Front square and the Top square lie on different planes?

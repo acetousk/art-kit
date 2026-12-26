@@ -118,7 +118,7 @@ gpasswd -d "$KID" wheel >/dev/null 2>&1 || true
 if [ -f /etc/pam.d/gdm-password ] && ! grep -q "user = $KID" /etc/pam.d/gdm-password; then
   sed -i "1a auth       sufficient   pam_succeed_if.so user = $KID quiet" /etc/pam.d/gdm-password
 fi
-runuser -u "$KID" -- mkdir -p "/home/$KID/Art/Drawing" "/home/$KID/Art/3D Home" "/home/$KID/Art/Blender" "/home/$KID/Art/Notes" "/home/$KID/Art/Inspire"
+runuser -u "$KID" -- mkdir -p "/home/$KID/Art/Drawing" "/home/$KID/Art/Painting" "/home/$KID/Art/Nature and Landscapes" "/home/$KID/Art/Anime and Storybook" "/home/$KID/Art/Revoy" "/home/$KID/Art/Design" "/home/$KID/Art/Lettering" "/home/$KID/Art/Interior Design" "/home/$KID/Art/3D Home" "/home/$KID/Art/Blender" "/home/$KID/Art/Notes" "/home/$KID/Art/Inspire"
 cat > /etc/gdm/custom.conf <<EOF
 [daemon]
 AutomaticLoginEnable=True

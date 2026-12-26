@@ -18,12 +18,12 @@ Dow page 31: find the numbered list of five ways. Page 32: see the three small s
 2. Pick the Straight Line Tool. Draw two thick lines that meet at a sharp corner. This is Opposition.
 3. Look at it. It feels sharp.
 4. Below it, draw the same two lines. Add a third line across the corner.
-   You should see the sharp meeting feel softer.
+   You should see: the sharp meeting feel softer.
 5. Pick the Bezier Curve Tool. Draw the same corner, but change the sharp corner into a curve. This is Transition.
 6. In the lower third, draw one tall main line. This is the trunk.
 7. Draw four branches from it, each shorter than the trunk.
 8. Draw two tiny twigs on each branch. This is Subordination.
-   You should see one clear leader and smaller followers.
+   You should see: one clear leader and smaller followers.
 9. Use the Text Tool to write each name in small type under its drawing.
 10. Press Ctrl + S. Save as ~/Art/Design/013-three-ways.kra.
 

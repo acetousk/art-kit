@@ -21,7 +21,7 @@ Page 82: see the old newspaper-style page in Figure 3.29. Page 83: find the thre
 5. Click below. Type the one line about the club. This is the Subtitle. Use a medium Font Size.
 6. Click lower. Type the time and place in three short lines. This is the text block.
 7. Use a small Font Size for the text block.
-   You should see three clear sizes.
+   You should see: three clear sizes.
 8. Pick the Shape Selection Tool. Align all three flush left with a guide.
 9. Make the title darker or bolder than the rest by using the Font Style drop-down.
 10. Squint. Is the order title, then subtitle, then text? Fix the size gaps if not.

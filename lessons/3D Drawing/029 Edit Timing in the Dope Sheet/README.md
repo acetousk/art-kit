@@ -18,6 +18,7 @@ Look at the Dope Sheet. Each layer is a row. Each keyframe is a dot or block on 
 4. Look at the row for each layer.
 5. Click one keyframe on the ball layer.
 6. Drag it one frame to the right.
+   You should see: the diamond marker shifts right and that part of the motion plays slower.
 7. Play the animation. Notice the change in speed.
 8. Press Ctrl-Z to undo the move.
 9. Click the lock icon on the Character row. It locks that layer.

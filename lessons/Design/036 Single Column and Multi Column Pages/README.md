@@ -19,12 +19,12 @@ Page 87, Figure 3.31: see a single column in the middle of the page. Page 88, Fi
 3. Drag margin guides: 150 px from the top, bottom, left, and right edges. Add inner margins by the fold.
 4. Left page: pick the Rectangle Tool. Draw one tall text block inside the margins. Fill it with gray.
 5. Add a title with the Text Tool above the block. Align it flush left.
-   You should see a calm, single-column page.
+   You should see: a calm, single-column page.
 6. Right page: add guides for three columns, with a gap between each.
 7. Draw a black picture box across two columns. Draw gray text blocks in the third column.
 8. Add a hang line: place a horizontal guide one third down the page.
 9. Start the picture box at that line.
-   You should see a clear top zone and a content zone.
+   You should see: a clear top zone and a content zone.
 10. Add a title across the top zone with the Text Tool.
 11. Compare the two pages. Which fits a poem? Which fits an article with a photo?
 12. Press Ctrl + S. Save as ~/Art/Design/036-columns.kra.

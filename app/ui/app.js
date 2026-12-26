@@ -210,8 +210,24 @@ async function lesson(topic, dir) {
   // "You will make" box under the title. Book details go to a small Source line at the bottom.
   const box = el(`<div class="make">${l.make ? `<p><span>You will make</span>${l.make}</p>` : ''}
     ${l.time ? `<p><span>Time</span>${esc(l.time)}</p>` : ''}${l.builds ? `<p><span>Builds on</span>${esc(l.builds)}</p>` : ''}</div>`).firstChild;
+  if (l.make_rel) {
+    box.append(button(l.make_exists ? 'Continue in Krita ›' : 'Start in Krita ›', async () => {
+      const r = await api('start_lesson', {rel: l.make_rel});
+      if (r && r.ok) toast(`Opening ${r.name} in Krita…`);
+    }, 'first'));
+  }
   if (l.first) box.append(button(`Do this first: ${esc(l.first.title)}`, () => go(() => lesson(topic, l.first.dir)), 'first'));
   left.querySelector('h1') ? left.querySelector('h1').after(box) : left.prepend(box);
+  // Make "Check your work" items interactive tappable checklists so kids can tick each check off.
+  for (const h2 of left.querySelectorAll('h2')) {
+    if (/check your work/i.test(h2.textContent) && h2.nextElementSibling && /^(UL|OL)$/.test(h2.nextElementSibling.tagName)) {
+      h2.nextElementSibling.classList.add('checklist');
+      for (const li of h2.nextElementSibling.querySelectorAll('li')) {
+        li.tabIndex = 0;
+        li.addEventListener('click', () => li.classList.toggle('checked'));
+      }
+    }
+  }
   if (l.pages.length) {
     right.append(el('<h2>Book pages</h2>').firstChild);
     const p = document.createElement('div');

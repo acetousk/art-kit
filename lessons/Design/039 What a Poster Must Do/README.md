@@ -21,7 +21,7 @@ Kauffer page 61: read the list of four steps. Page 58: find the paragraph about 
 5. In each box, sketch a different layout with a pencil brush preset. Use only shapes and word blocks.
 6. Under each box, write which step it does best: attract, interest, desire, or action.
 7. In each box, mark the focal point with a red dot.
-   You should see one clear red dot in each thumbnail.
+   You should see: one clear red dot in each thumbnail.
 8. Write in a note the one thing a person must remember.
 9. Choose the best thumbnail. Mark it with a star.
 10. Write why in one sentence.

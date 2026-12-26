@@ -22,7 +22,7 @@ Page 55 to 57: review point, line, and plane. Page 60: read about active negativ
 6. Add a Paint Layer. With a pencil brush preset, draw lines for details, such as whiskers or wing feathers.
 7. Add one texture from lesson 004 inside one plane. Keep it away from the face.
 8. Place one dot or small shape as the focal point, such as the eye.
-   You should see the eye pull the look first.
+   You should see: the eye pull the look first.
 9. Leave at least one third of the page empty. Check that the empty area has a clear shape.
 10. Pick the Shape Selection Tool. Move the animal so the empty space is bigger on one side.
 11. Add the title big with the Text Tool. Use the Text Properties docker for Font Size.

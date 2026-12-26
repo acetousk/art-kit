@@ -20,11 +20,11 @@ Page 58: find the heading RBG and CMYK Colour Spaces. Page 59: see Figure 3.5, t
 4. Draw a big circle with the Ellipse Tool.
 5. Add two more layers. Make a green circle and a blue circle that overlap the red one.
 6. In the Layers docker, set the Blending Mode of each color layer to Addition.
-   You should see yellow, cyan, magenta, and white where the circles overlap.
+   You should see: yellow, cyan, magenta, and white where the circles overlap.
 7. Add a new Paint Layer above all the others. Fill it with white.
 8. Make three new layers with cyan, magenta, and yellow circles that overlap.
 9. Set each of these layers to the Multiply Blending Mode.
-   You should see red, green, blue, and a dark center where they overlap.
+   You should see: red, green, blue, and a dark center where they overlap.
 10. Use the Text Tool. Label the top "light (RGB)" and the bottom "ink (CMYK)".
 11. Toggle the layer eyes to compare. Write which pair you prefer in small text.
 12. Press Ctrl + S. Save as ~/Art/Design/021-rgb-cmy.kra.

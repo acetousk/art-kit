@@ -21,10 +21,10 @@ Hass page 47: read the two approaches to thumbnails, and the word roughs. Sinel 
 5. Pick the Freehand Brush Tool. Choose a pencil brush preset. Set a size that fits inside the boxes.
 6. Fill 15 boxes with different ideas. Use objects, letters, and shapes. Spend about one minute on each.
 7. Do not judge yet. Draw fast.
-   You should see many different ideas.
+   You should see: many different ideas.
 8. Pick your best idea so far.
 9. Fill the other 15 boxes with variations of that one idea. Change the shape, the angle, and the parts.
-   You should see one idea in many forms.
+   You should see: one idea in many forms.
 10. Mark your best three with a star using the Text Tool.
 11. Cross out nothing. Keep all.
 12. Press Ctrl + S. Save as ~/Art/Design/044-thumbnails.kra.

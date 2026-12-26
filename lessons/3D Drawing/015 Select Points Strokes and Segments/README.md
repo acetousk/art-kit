@@ -21,8 +21,8 @@ Look at the Select Mode buttons in the 3D Viewport header. There are three butto
 7. Click one line on the floor. The whole stroke is selected.
 8. Click the Segments button.
 9. Click between two lines where they cross. Read which points are picked.
-10. You should see: the selected items change color when you change the mode.
-11. Save the file as ~/Art/3D Drawing/015-select.blend.
+   You should see: the selected items change color when you change the mode.
+10. Save the file as ~/Art/3D Drawing/015-select.blend.
 
 ## Check your work
 - Did Points select one point at a time?

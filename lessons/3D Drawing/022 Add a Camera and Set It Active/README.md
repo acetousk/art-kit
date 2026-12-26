@@ -18,8 +18,8 @@ Look at the View menu. Find Cameras. It has Active Camera and Set Active Object 
 4. Select the camera in the viewport.
 5. Open the View menu. Go to Cameras. Choose Set Active Object as Camera.
 6. Open the View menu again. Go to Cameras. Choose Active Camera.
-7. You should see: the viewport shows the camera view. A dashed frame shows the picture edge.
-8. Save the file as ~/Art/3D Drawing/022-camera.blend.
+   You should see: the viewport shows the camera view. A dashed frame shows the picture edge.
+7. Save the file as ~/Art/3D Drawing/022-camera.blend.
 
 ## Check your work
 - Does the dashed frame show the room?

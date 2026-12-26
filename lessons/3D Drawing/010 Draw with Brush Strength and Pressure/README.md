@@ -20,8 +20,8 @@ Look at the Strength setting in the Tool Settings. Look at the small pressure ic
 6. Draw one line with a firm touch.
 7. Compare the two lines.
 8. Press Ctrl-Z once. Then draw a line again.
-9. You should see: the firm line is thicker or darker than the light line.
-10. Save the file as ~/Art/3D Drawing/010-pressure.blend.
+   You should see: the firm line is thicker or darker than the light line.
+9. Save the file as ~/Art/3D Drawing/010-pressure.blend.
 
 ## Check your work
 - Did the pressure icon turn on?
