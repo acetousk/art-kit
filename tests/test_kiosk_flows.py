@@ -383,6 +383,15 @@ class TestProblemReporterFlows(unittest.TestCase):
         finally:
             w.close()
 
+    def test_install_blocks_browser_escape_and_caps_memory(self):
+        with open(os.path.join(ROOT, 'kiosk', 'install.sh'), encoding='utf-8') as fh:
+            sh = fh.read()
+        self.assertIn('artkit-noop.desktop', sh)
+        self.assertIn('Storage=none', sh)
+        self.assertIn('MemoryMax=2400M', sh)
+        self.assertIn('TasksMax=256', sh)
+        self.assertIn('memoryHardLimitPercent=35', sh)
+
 
 if __name__ == '__main__':
     unittest.main()

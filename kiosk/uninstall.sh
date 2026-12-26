@@ -46,7 +46,8 @@ rm -rf /opt/art-kit/dock /opt/art-kit/app /usr/local/share/gnome-kiosk/window-co
 rm -f /etc/nftables/kiosk.nft
 [ ! -f /etc/sysconfig/nftables.conf ] || sed -i '\|kiosk\.nft|d' /etc/sysconfig/nftables.conf
 ! command -v nft >/dev/null 2>&1 || nft delete table inet kiosk >/dev/null 2>&1 || true
-rm -f /etc/rpm/macros.kiosk /etc/xdg/kritarc
+rm -f /etc/rpm/macros.kiosk /etc/xdg/kritarc /etc/xdg/mimeapps.list \
+  /usr/share/applications/artkit-noop.desktop /etc/systemd/coredump.conf.d/kiosk.conf
 if command -v flatpak >/dev/null 2>&1; then
   flatpak override --system --reset com.sweethome3d.Sweethome3d >/dev/null 2>&1 || true
   flatpak override --system --reset org.blender.Blender >/dev/null 2>&1 || true

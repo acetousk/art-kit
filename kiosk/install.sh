@@ -157,6 +157,9 @@ After=gnome-session.target
 [Service]
 Environment=QT_QPA_PLATFORM=xcb
 ExecStart=/opt/art-kit/dock/krita-open
+MemoryHigh=2000M
+MemoryMax=2400M
+TasksMax=256
 Restart=on-failure
 RestartSec=1
 EOF
@@ -169,6 +172,9 @@ After=gnome-session.target
 [Service]
 Environment=GDK_BACKEND=x11
 ExecStart=/usr/bin/python3 /opt/art-kit/app/library-app.py
+MemoryHigh=700M
+MemoryMax=900M
+TasksMax=128
 Restart=on-failure
 RestartSec=1
 EOF
@@ -237,9 +243,37 @@ undoStackLimit=30
 AutoSaveInterval=300
 disableTouchOnCanvas=true
 ToolBoxIconSize=32
+memoryHardLimitPercent=35
+memorySoftLimitPercent=5
+memoryPoolLimitPercent=2
 
 [FileDialog]
 LastUsedDir=/home/$KID/Art/Drawing
+EOF
+# Remove browser leftovers (e.g. Firefox from installer) and register a no-op URL handler so
+# tapping Help/Web links in Krita, Sweet Home 3D, or Blender cannot spawn a browser storm.
+dnf remove -y --noautoremove firefox firefox-langpacks anaconda-webui anaconda-live >/dev/null 2>&1 || true
+cat > /usr/share/applications/artkit-noop.desktop <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=Disabled Browser
+Exec=/usr/bin/true %u
+NoDisplay=true
+MimeType=x-scheme-handler/http;x-scheme-handler/https;text/html;
+EOF
+cat > /etc/xdg/mimeapps.list <<'EOF'
+[Default Applications]
+x-scheme-handler/http=artkit-noop.desktop
+x-scheme-handler/https=artkit-noop.desktop
+text/html=artkit-noop.desktop
+EOF
+update-desktop-database /usr/share/applications >/dev/null 2>&1 || true
+# Disable coredump storage so an app crash cannot spawn concurrent coredump workers and freeze RAM.
+mkdir -p /etc/systemd/coredump.conf.d
+cat > /etc/systemd/coredump.conf.d/kiosk.conf <<'EOF'
+[Coredump]
+Storage=none
+ProcessSizeMax=0
 EOF
 if [ -f "/home/$KID/.config/kritarc" ]; then
   if grep -q '^disableTouchOnCanvas=' "/home/$KID/.config/kritarc"; then
