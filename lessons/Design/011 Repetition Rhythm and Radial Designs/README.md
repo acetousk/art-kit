@@ -20,11 +20,11 @@ Page 80: see the fish poster at the top, Figure 3.26, and read about repetition.
 4. Paste again. Keep equal gaps between the squares.
 5. Repeat until a row of eight squares crosses the page.
 6. Make one square a different color, to break the rhythm.
-   You should see the odd square become a focal point.
+   You should see: the odd square become a focal point.
 7. Add a new Paint Layer. Pick the Multibrush Tool (Q). In Tool Options, choose Symmetry mode.
 8. Set the number of instances to 8. The axis should sit at the canvas center.
 9. Pick a hard round brush. Draw a small curve near the center.
-   You should see eight copies spin around the center like a flower.
+   You should see: eight copies spin around the center like a flower.
 10. Pick the Ellipse Tool. Draw five circles, each bigger than the last, from the same center. This is dilatational.
 11. Use the Text Tool to label the rows: "repeat", "radial", "rings".
 12. Press Ctrl + S. Save as ~/Art/Design/011-rhythm-radial.kra.

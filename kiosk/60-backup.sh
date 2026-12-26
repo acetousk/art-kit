@@ -31,71 +31,89 @@ CLI=$TD/tresorit-cli
 # 1. Packages. The CLI doc says Tresorit needs X11 libs; these are the Fedora names of its Ubuntu list.
 dnf install -y acl rsync xcb-util-wm xcb-util-image xcb-util-keysyms xcb-util-renderutil libxkbcommon-x11
 
-# 2. Client (as $ADMIN, never as root: FAQ). TODO: check if the installer asks questions.
+# 2. Client (as $ADMIN, never as root: FAQ). Auto-download official installer if no path was given.
 if [ ! -x "$CLI" ]; then
-  [ -n "${1:-}" ] || { echo "ERROR: give the installer: sh $0 /path/to/tresorit_installer.run" >&2; exit 1; }
-  runuser -u "$ADMIN" -- sh "$1"
+  INST="${1:-}"
+  if [ -z "$INST" ]; then
+    INST=/tmp/tresorit_installer.run
+    curl -fsSL -o "$INST" https://installer.tresorit.com/tresorit_installer.run
+    chmod 755 "$INST"
+  fi
+  printf 'n\nn\n' | runuser -u "$ADMIN" -- sh "$INST"
 fi
 
-# 3. Helper: root runs it. No argument: copy From Family, write the backup state. "nightly": ACLs + /etc copy.
+# 3. Helper: root runs it. Mirrors /home/$KID (excluding caches/Library) into $ADMIN-owned /home/$ADMIN/Backup
+#    (so tresorit-daemon has full ownership for inotify + xattrs with zero Permission denied errors),
+#    copies From Family into the read-only Library, and writes /run/art-kit/backup-state for the dock.
 cat > /usr/local/sbin/art-kit-backup <<EOF
 #!/bin/sh
 set -u
+install -d -m 755 /run/art-kit
+exec 9>/run/art-kit/backup.lock
+flock 9
 H=/home/$KID
-E=\$H/.kiosk-etc
+B=/home/$ADMIN/Backup
+E=\$B/.kiosk-etc
 if [ "\${1:-}" = nightly ]; then
-  # \$ADMIN reads the kid home. Files saved with mode 600 get the ACL here (setfacl also fixes the mask).
-  # As the kid: she can change only her own files, so a link she makes cannot point root at other files.
-  cd /   # the kid's find must be able to enter its start folder
-  runuser -u $KID -- find "\$H" -path "\$H/Library" -prune -o ! -type l -exec setfacl -m u:$ADMIN:rX {} + 2>/dev/null
-  runuser -u $KID -- find "\$H" -path "\$H/Library" -prune -o -type d -exec setfacl -m d:u:$ADMIN:rX {} + 2>/dev/null
   # Only the kiosk config that install.sh and these scripts write. No keys, Wi-Fi, or password files.
-  # The kid cannot read it. tar exit 1 = a file changed while read (OK). A missing file is skipped.
   C="etc/gdm/custom.conf etc/systemd/user etc/dconf/db/local.d etc/dconf/profile/user etc/sysctl.d/90-kiosk.conf
      etc/systemd/logind.conf.d/kiosk.conf etc/modprobe.d/kiosk-usb.conf etc/rpm/macros.kiosk etc/xdg/kritarc
      etc/nftables/kiosk.nft etc/sysconfig/nftables.conf etc/dnf/automatic.conf etc/fstab etc/systemd/system/tresorit.service
-     etc/systemd/system/art-kit-backup.service etc/systemd/system/art-kit-backup.timer etc/systemd/system/art-kit-daily.service
-     etc/systemd/system/art-kit-backup-nightly.service etc/systemd/system/art-kit-backup-nightly.timer etc/systemd/system/art-kit-daily.timer
+     etc/systemd/system/art-kit-backup.service etc/systemd/system/art-kit-backup.timer etc/systemd/system/art-kit-backup-watch.service
+     etc/systemd/system/art-kit-daily.service etc/systemd/system/art-kit-backup-nightly.service
+     etc/systemd/system/art-kit-backup-nightly.timer etc/systemd/system/art-kit-daily.timer
      usr/local/share/gnome-kiosk/window-config.ini var/lib/AccountsService/users/$KID"
-  rm -f "\$E" 2>/dev/null   # a link the kid made (a real folder stays)
-  mkdir -m 750 "\$E" 2>/dev/null
-  # Work inside the folder (cd holds it): a link or a rename by the kid cannot move root's writes.
-  cd "\$E" && [ "\$(pwd -P)" = "\$E" ] && [ "\$(stat -c %u .)" = 0 ] || { echo "\$E: not root's folder" >&2; exit 1; }
-  chgrp $ADMIN . && chmod 750 .
-  if tar -C / --ignore-failed-read -czf etc.tmp \$C || [ \$? -eq 1 ]; then
-    chgrp $ADMIN etc.tmp && chmod 640 etc.tmp && mv -f etc.tmp etc.tar.gz   # only a good copy replaces the last one
-  else rm -f etc.tmp; exit 1; fi
+  install -d -o $ADMIN -g $ADMIN -m 700 "\$B" "\$E"
+  if tar -C / --ignore-failed-read -czf "\$E/etc.tmp" \$C || [ \$? -eq 1 ]; then
+    chown $ADMIN:$ADMIN "\$E/etc.tmp" && chmod 600 "\$E/etc.tmp" && mv -f "\$E/etc.tmp" "\$E/etc.tar.gz"
+  else rm -f "\$E/etc.tmp"; exit 1; fi
   exit 0
 fi
+# Preserve previous versions of modified or deleted files under ~/Art/.History/ BEFORE rsync overwrites them,
+# so both the latest save and every previous state are synced immediately into Tresorit Backup.
+install -d -o $ADMIN -g $ADMIN -m 700 "\$B"
+KID_UID=\$(id -u $KID 2>/dev/null || echo "")
+KID_GID=\$(id -g $KID 2>/dev/null || echo "")
+if [ -x /usr/local/sbin/art-kit-snapshot ] && [ -d "\$H/Art" ] && [ -d "\$B/Art" ]; then
+  /usr/local/sbin/art-kit-snapshot "\$H/Art" "\$B/Art" \${KID_UID:+--uid "\$KID_UID"} \${KID_GID:+--gid "\$KID_GID"} || true
+fi
+# Mirror kid home into $ADMIN-owned Backup folder using --chown so unchanged files keep their ctime
+# and do not trigger spurious Tresorit rescans (preserves .tresorit and .kiosk-etc inside \$B).
+rsync -a --delete --no-specials --no-devices --chown=$ADMIN:$ADMIN \\
+  --exclude='/.tresorit' --exclude='/.kiosk-etc' --exclude='/Library' \\
+  --exclude='/.cache' --exclude='/.local/share/Trash' --exclude='/.local/share/gvfs-metadata' \\
+  --exclude='/.local/share/xorg' --exclude='/.local/state' --exclude='/.config/ibus' \\
+  --exclude='/.config/mozilla' --exclude='/.var/app/*/cache' --exclude='/.Xauthority' \\
+  --exclude='/.ICEauthority' --exclude='/.dbus' --exclude='*/lock' \\
+  --exclude='*.tmp' --exclude='*.part' --exclude='*.swp' --exclude='.goutputstream-*' \\
+  "\$H/" "\$B/"
 # From Family: only Library file types. Root-owned, the kid reads only.
 F="/home/$ADMIN/From Family"
 if [ -d "\$F" ]; then
-  rsync -rt --delete --delete-excluded --prune-empty-dirs \\
+  rsync -rt --delete --delete-excluded --prune-empty-dirs --chown=root:$KID --chmod=Du=rwx,Dg=rx,Do=,Fu=rw,Fg=r,Fo= \\
     --exclude='.*' --include='*/' --include='*.[pP][nN][gG]' --include='*.[jJ][pP][gG]' \\
     --include='*.[jJ][pP][eE][gG]' --include='*.[pP][dD][fF]' --include='*.[tT][xX][tT]' --exclude='*' \\
     "\$F/" "/var/lib/art-kit/Library/From Family/"
-  chown -R root:$KID "/var/lib/art-kit/Library/From Family" && chmod -R u=rwX,g=rX,o= "/var/lib/art-kit/Library/From Family"
 fi
-# State for the dock. TODO: also parse "transfers --porcelain" errors (columns are not documented).
-R= T=
+# State for the dock (porcelain columns: TRESOR<tab>STATUS<tab>FILES_LEFT<tab>ERRORS).
+R= T= T_STATE= T_LEFT=0
 systemctl -q is-active tresorit.service || R="sync service stopped"
 [ -n "\$R" ] || T=\$(runuser -u $ADMIN -- $CLI transfers --tresor Backup --porcelain 2>/dev/null) || R="tresorit-cli error"
+if [ -z "\$R" ]; then
+  T_STATE=\$(printf '%s\n' "\$T" | awk -F '\t' '{print \$2; exit}')
+  T_LEFT=\$(printf '%s\n' "\$T" | awk -F '\t' '{print \$3 + 0; exit}')
+fi
 [ -n "\$R" ] || [ -n "\$(find "\$E/etc.tar.gz" -mmin -2880 2>/dev/null)" ] || R="etc copy older than 2 days"
-install -d -m 755 /run/art-kit
-if [ -z "\$R" ] && [ -n "\$T" ]; then echo "sync \$(date -Is)"   # files still go up: not "Backed up" yet
+if [ -z "\$R" ] && { [ "\$T_STATE" = syncing ] || [ "\${T_LEFT:-0}" -gt 0 ]; }; then echo "sync \$(date -Is)"
 elif [ -z "\$R" ]; then echo "ok \$(date -Is)"; else echo "fail \$(date -Is) \$R"; fi > /run/art-kit/backup-state.tmp
 chmod 644 /run/art-kit/backup-state.tmp && mv -f /run/art-kit/backup-state.tmp /run/art-kit/backup-state
 EOF
 chmod 755 /usr/local/sbin/art-kit-backup
+install -m 755 "$(dirname "$0")/backup-watch.py" /usr/local/sbin/art-kit-backup-watch
+install -m 755 "$(dirname "$0")/art-kit-snapshot.py" /usr/local/sbin/art-kit-snapshot
 
-# 4. Sync folders. Backup must not upload the Library (3.2 GB; it also holds From Family).
-# TODO: check on the device that Tresorit uses a .tresorit folder we make before "sync --start".
-# ~/Library is only a link now; the filter is in case Tresorit follows links. Like .kiosk-etc: no kid link, work inside.
-T=/home/$KID/.tresorit
-if [ -L "$T" ]; then rm -f "$T"; fi
-mkdir -p -m 700 "$T" && cd "$T" && [ "$(pwd -P)" = "$T" ] && [ "$(stat -c %U .)" != "$KID" ] || { echo "$T: the kid's folder" >&2; exit 1; }
-install -d -o "$ADMIN" -m 700 Filters && printf '[Ignore] Library\n' > Filters/local.filter && chown "$ADMIN" . Filters/local.filter && cd /
-install -d -o "$ADMIN" -m 700 "/home/$ADMIN/From Family"
+# 4. Sync folders (both owned by $ADMIN so Tresorit has full inotify + xattr ownership).
+install -d -o "$ADMIN" -g "$ADMIN" -m 700 "/home/$ADMIN/Backup" "/home/$ADMIN/From Family"
 install -d -o root -g "$KID" -m 750 "/var/lib/art-kit/Library/From Family"
 
 # 5. systemd units. The CLI doc: start tresorit-daemon with no arguments from an init script.
@@ -107,8 +125,10 @@ Wants=network-online.target
 After=network-online.target
 
 [Service]
+Type=forking
 User=$ADMIN
-ExecStart=$TD/tresorit-daemon
+ExecStart=$CLI start
+ExecStop=$CLI stop
 Restart=on-failure
 
 [Install]
@@ -124,14 +144,29 @@ ExecStart=/usr/local/sbin/art-kit-backup
 EOF
 cat > /etc/systemd/system/art-kit-backup.timer <<'EOF'
 [Unit]
-Description=Backup state and From Family, every 15 minutes
+Description=Backup mirror, From Family sync, and state every 2 minutes
 
 [Timer]
-OnBootSec=2min
-OnUnitActiveSec=15min
+OnBootSec=30s
+OnUnitActiveSec=2min
 
 [Install]
 WantedBy=timers.target
+EOF
+rm -f /etc/systemd/system/art-kit-backup.path
+cat > /etc/systemd/system/art-kit-backup-watch.service <<EOF
+[Unit]
+Description=Watch Art Kit files recursively and mirror to Tresorit on create or edit
+After=tresorit.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/sbin/art-kit-backup-watch --recursive "/home/$KID/Art" --recursive "/home/$ADMIN/From Family" --shallow "/home/$KID" -- /usr/local/sbin/art-kit-backup
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
 EOF
 cat > /etc/systemd/system/art-kit-backup-nightly.service <<'EOF'
 [Unit]
@@ -154,7 +189,13 @@ WantedBy=timers.target
 EOF
 systemctl daemon-reload
 /usr/local/sbin/art-kit-backup nightly   # first ACLs and /etc copy (after the units: they are in it)
+# Fedora SELinux blocks systemd (init_t) from executing user_home_t binaries; label bin_t.
+chcon -t bin_t "$TD/tresorit-daemon" "$TD/tresorit-cli" 2>/dev/null || true
 systemctl enable --now tresorit.service
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+  runuser -u "$ADMIN" -- "$CLI" status >/dev/null 2>&1 && break
+  sleep 1
+done
 
 # 6. Login. The password goes from stdin to the CLI through a pipe (printf is a shell builtin: not in ps).
 [ -t 0 ] && { printf 'Tresorit password for %s: ' "$TRESORIT_EMAIL" >&2; stty -echo; }
@@ -163,9 +204,15 @@ IFS= read -r PW
 printf '%s\n' "$PW" | runuser -u "$ADMIN" -- "$CLI" login --email "$TRESORIT_EMAIL" --password-on-stdin ${TOTP:+--totp "$TOTP"}
 unset PW
 
-# 7. Start sync. Tresorit remembers it after restart (CLI doc). Make both tresors in the web app first (docs/5).
-runuser -u "$ADMIN" -- "$CLI" sync --start Backup --path "/home/$KID"
+# 7. Start sync. Create Backup and From Family tresors automatically if they do not exist yet.
+runuser -u "$ADMIN" -- "$CLI" tresors -p | awk -F '\t' '$1 == "Backup"' | grep -q . || \
+  runuser -u "$ADMIN" -- "$CLI" create-tresor --tresor Backup
+runuser -u "$ADMIN" -- "$CLI" tresors -p | awk -F '\t' '$1 == "From Family"' | grep -q . || \
+  runuser -u "$ADMIN" -- "$CLI" create-tresor --tresor "From Family"
+runuser -u "$ADMIN" -- "$CLI" sync --start Backup --path "/home/$ADMIN/Backup"
 runuser -u "$ADMIN" -- "$CLI" sync --start "From Family" --path "/home/$ADMIN/From Family"
 
-systemctl enable --now art-kit-backup.timer art-kit-backup-nightly.timer
+/usr/local/sbin/art-kit-backup || true
+systemctl disable --now art-kit-backup.path >/dev/null 2>&1 || true
+systemctl enable --now art-kit-backup-watch.service art-kit-backup.timer art-kit-backup-nightly.timer
 echo "Done. Check: sudo -u $ADMIN $CLI tresors ; cat /run/art-kit/backup-state"

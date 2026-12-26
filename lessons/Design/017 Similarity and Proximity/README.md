@@ -20,11 +20,11 @@ Page 74: read the six Gestalt principles at the bottom. Page 75, Figure 3.19: se
 4. Pick the Ellipse Tool. Hold Shift. Draw a black circle that fills one grid cell.
 5. Copy and paste the circle to make a 6 by 6 block of black circles in the top half.
 6. Select every circle in the second and fifth rows. Make them red.
-   You should see red rows jump out, though all are the same size.
+   You should see: red rows jump out, though all are the same size.
 7. In the bottom half, make a new block of black circles.
 8. Place the circles in columns 1 to 3 closer together.
 9. Move three circles far away to the right edge.
-   You should see a big group and three loose "falling" circles.
+   You should see: a big group and three loose "falling" circles.
 10. Now combine both ideas. Make a heart or an arrow from red circles in the top block.
 11. Use the Text Tool. Write "similarity" above and "proximity" below.
 12. Press Ctrl + S. Save as ~/Art/Design/017-similarity-proximity.kra.

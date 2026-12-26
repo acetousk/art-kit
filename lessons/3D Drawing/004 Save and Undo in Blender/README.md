@@ -20,8 +20,8 @@ Look at the File menu in the top bar. Look at Edit > Undo in the same bar.
 6. Type 004-save-test.blend as the file name.
 7. Open the folder ~/Art/3D Drawing.
 8. Click Save.
-9. You should see: the title shows the new file name.
-10. Press Ctrl-S. Blender saves the file again with no new name.
+   You should see: the title shows the new file name.
+9. Press Ctrl-S. Blender saves the file again with no new name.
 
 ## Check your work
 - Did Ctrl-Z remove the extra stroke?

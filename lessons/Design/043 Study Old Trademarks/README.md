@@ -18,12 +18,12 @@ In the Library app, look at the page images. Pages 5 and 6: read the note. Page 
 2. Draw a 2 by 2 grid of four boxes with the Rectangle Tool. Set Fill to Not filled.
 3. In the Library app, open page image 15 of Sinel's book.
 4. Box 1: redraw the Rogers mark with flat shapes. Use the Polygon Tool and Ellipse Tool in black.
-   You should see a simple mark made of a few shapes.
+   You should see: a simple mark made of a few shapes.
 5. Box 2: look at page image 16. Redraw the J and P mark with the Rectangle Tool.
 6. Box 3: look at page image 29. Redraw the coach in black, with no frame.
 7. Box 4: look at page image 36. Redraw the dog as a white shape on a black rectangle.
 8. Make each redraw only 150 px wide in a corner of its box. This is the small test.
-   You should see which marks still read when small.
+   You should see: which marks still read when small.
 9. Under each box, write three yes or no answers: simple, one color, shaped by its subject.
 10. Pick your favorite mark. Write one line about why.
 11. Press Ctrl + S. Save as ~/Art/Design/043-mark-study.kra.

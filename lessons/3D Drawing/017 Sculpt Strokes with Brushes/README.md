@@ -20,8 +20,8 @@ Look at the Sculpting Brushes list in the Toolbar. Look at the red circle that f
 6. Choose the Thickness Stroke brush.
 7. Drag over a line on the floor. Hold a firm pen touch.
 8. Press Ctrl-Z to undo the last drag.
-9. You should see: the wobbly line looks smoother after Smooth Stroke.
-10. Save the file as ~/Art/3D Drawing/017-sculpt.blend.
+   You should see: the wobbly line looks smoother after Smooth Stroke.
+9. Save the file as ~/Art/3D Drawing/017-sculpt.blend.
 
 ## Check your work
 - Did Smooth Stroke remove wobbles?

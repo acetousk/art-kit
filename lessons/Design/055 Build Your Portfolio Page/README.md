@@ -19,7 +19,7 @@ Hass page 48: read the list of reasons to draw thumbnails by hand. Page 50: read
 3. For each file, open it. Choose File ‣ Export. Save a PNG copy with a short name.
 4. In the portfolio file, choose Layer ‣ Import/Export ‣ Import Layer. Import each PNG.
 5. Use the Transform Tool to make each image fit one cell of a 3 by 2 grid.
-   You should see six pieces in a neat grid.
+   You should see: six pieces in a neat grid.
 6. Set up the grid with the Grids and Guides docker. Snap each image.
 7. Pick the Text Tool and click above the grid. Type your name and "Design Portfolio".
 8. Use the Text Properties Docker to set the title size, color, and alignment.

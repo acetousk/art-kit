@@ -21,7 +21,7 @@ Dow page 63: read why he chose the word notan. Page 64: find the plate called No
 5. Pick the Fill Tool. In Tool Options, set Fill Mode to Contiguous Region.
 6. On layer 2, fill some closed spaces with black. Leave others white.
 7. Paste a copy of the line design on layer 3. Fill a different set of spaces black.
-   You should see a new picture from the same lines.
+   You should see: a new picture from the same lines.
 8. Make a third version, and fill so no two black spaces touch.
 9. Make a fourth version. Fill so the black spaces make a diagonal band.
 10. Show each layer one at a time. Pick the best. Hide the rest.

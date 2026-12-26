@@ -22,7 +22,7 @@ The Input page has four parts: Keyboard, Mouse, Touchpad, Tablet. Only Keyboard 
 6. Read the warning under Emulate 3 Button Mouse. Alt-LMB now works as the middle button.
 7. Scroll to Tablet. Do not change the Tablet API setting. It is for Windows only.
 8. Close the Preferences window.
-9. You should see: the Preferences window closes. The viewport is still open.
+   You should see: the Preferences window closes. The viewport is still open.
 
 ## Check your work
 - Is Emulate Numpad turned on?

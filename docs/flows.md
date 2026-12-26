@@ -2,6 +2,12 @@
 
 This document defines the user flows, failure modes, invariants, and telemetry coverage for the Art Kit kiosk.
 
+## Window Management, Saving, and Memory
+
+- **GNOME Kiosk + Dock & `☰ Menu` dropdown:** Bottom dock (`org.artkit.Dock`) with large touch targets (`Krita`, `3D Home`, `Blender`, `Library`, `Files`, `◫ Split`, compact battery/backup badges, and one `☰ Menu` button holding Wi-Fi, full Backup status, Open Apps + polite Close buttons, Report, and Power). Tool dialogs run under `org.artkit.Dialog` with bottom padding above the 80px dock.
+- **Saving & My Art File Manager (`Files`):** All creative work saves inside `~/Art` (`Drawing`, `3D Home`, `Blender`, `Notes`, `Inspire`). Krita defaults to `~/Art/Drawing` with 5-minute autosave; Sweet Home 3D and Blender Flatpaks are sandboxed to `~/Art` (read-write) and `~/Library` (read-only). Tapping `Files` opens a scoped file manager for `~/Art` that reopens `.kra`/images in Krita, `.sh3d` in Sweet Home 3D, `.blend` in Blender, and moves deleted items safely to `~/Art/.Trash`.
+- **Live Memory Guard:** Before launching an additional app, the dock checks live `MemAvailable` and swap usage against per-app headroom (`Krita` 450 MB, `3D Home` 650 MB, `Blender` 850 MB, `Library` 300 MB). When memory is tight, it opens a friendly prompt to close an open app politely (allowing save prompts) instead of thrashing swap.
+
 ## Invariants
 
 1. **Kid offline boundary:** The `$KID` user has zero outbound network access (`nftables` `meta skuid "$KID" drop`). Wi-Fi joins run through NetworkManager polkit; telemetry and problem reports ship only from root-owned systemd units.

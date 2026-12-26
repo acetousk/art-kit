@@ -22,7 +22,7 @@ Sinel page 6: read about the Fisher Body mark. Page 29: see the Fisher mark. Pag
 6. Pick a pencil brush preset. Redraw each mark big and clean on a new Paint Layer.
 7. Make each mark flat black shapes. Remove any shading.
 8. Add a Paint Layer. Make a small copy of each mark 100 px wide.
-   You should see which marks still read when tiny.
+   You should see: which marks still read when tiny.
 9. Make a white copy of each mark on a black box.
 10. Write your business name next to each mark with the Text Tool.
 11. Delete any frame you do not need on one version. Compare it with the framed one.

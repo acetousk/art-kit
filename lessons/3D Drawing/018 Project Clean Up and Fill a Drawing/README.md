@@ -21,8 +21,8 @@ Look at the Fill tool Boundary option. Look at the Stroke menu. Look at the Scul
 7. Open Draw Mode. Choose the Fill tool.
 8. Add a material with a fill color.
 9. Click inside the cup. The cup fills.
-10. You should see: a clean cup with one solid fill.
-11. Save the file as ~/Art/3D Drawing/018-project-cleanup.blend.
+   You should see: a clean cup with one solid fill.
+10. Save the file as ~/Art/3D Drawing/018-project-cleanup.blend.
 
 ## Check your work
 - Are the lines smooth after Sculpt Mode?

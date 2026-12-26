@@ -27,6 +27,7 @@ Hass page 37: read the list of questions to ask a client. Page 38: read the rese
 11. Turn the sentence into a question: "How do we make the club look friendly and easy to spot?"
 12. Restate the question in three other ways. Write each in one line.
 13. Pick the one that feels most useful. Circle it with the Ellipse Tool.
+   You should see: one circled design question that guides every later choice.
 14. Press Ctrl + S. Save as ~/Art/Design/051-client-brief.kra.
 
 ## Check your work

@@ -19,7 +19,7 @@ Page 48 and 49: read the three qualities. Page 165, Plate III: see six spectral 
 3. Pick the Rectangle Tool. Set Fill to Foreground color.
 4. Row 1, hue: make six squares across. Use violet, blue, green, yellow, orange, and red. Keep each one strong.
 5. Row 2, purity: pick one hue. Make six squares, each more gray than the last. Lower the saturation.
-   You should see the same hue get duller.
+   You should see: the same hue get duller.
 6. Row 3, brightness: pick the same hue. Make six squares from very dark to very light. Change the value.
 7. Under each row, write the quality: "hue", "purity", "brightness".
 8. Squint at row 1. Which hues look lightest? Which look darkest?

@@ -20,12 +20,12 @@ Sinel page 5: read the paragraph on simplicity and flexibility. Page 6: read the
 4. Lower the reference layer opacity so it is faint.
 5. On the Vector Layer, build the mark with the Rectangle, Ellipse, Polygon, and Bezier Curve tools.
 6. Pick the Shape Edit Tool. Click a shape. Drag its nodes to smooth the curves.
-   You should see clean, even curves.
+   You should see: clean, even curves.
 7. Fill all shapes with black. Use Foreground color in Tool Options.
 8. Hide the reference layer.
 9. Pick the Shape Selection Tool. Select all shapes. Use the Arrange docker to group them.
 10. Use the Transform Tool to make the group small, then big.
-   You should see the edges stay sharp.
+   You should see: the edges stay sharp.
 11. Press Ctrl + S. Save as ~/Art/Design/046-logo-vector.kra.
 
 ## Check your work

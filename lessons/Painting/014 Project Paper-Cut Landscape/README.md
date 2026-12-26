@@ -20,6 +20,7 @@ Look at your files 009 and 011. Plan five layers: sky, far hills, mid hills, nea
 4. Add a layer named far hills. Use the Freehand Selection Tool to draw wavy hills. Fill with a pale blue-purple.
 5. Add a layer named mid hills. Draw lower hills. Fill with a middle purple-green.
 6. Add a layer named near hills. Draw the lowest hill. Fill with a dark green.
+   You should see: three stacked hill bands getting darker from back to front.
 7. Add a layer named trees. Use the Polygonal Selection Tool to cut pine tree shapes. Fill them dark.
 8. Duplicate the tree layer. Use Transform to make the copy smaller. Move it to the mid hills.
 9. Turn on Alpha Lock on far hills. Paint a soft light band along the top with a soft brush.

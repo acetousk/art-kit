@@ -86,7 +86,7 @@ fi
 systemctl restart 'iptsd@*' 2>/dev/null || true
 fi
 
-# 2. GNOME Kiosk (Wayland, one app) + Krita. No desktop. Wi-Fi for updates and admin.
+# 2. GNOME Kiosk (Wayland) + Krita. No desktop. Wi-Fi for updates and admin.
 step 2 "GNOME Kiosk, Krita, and swap"
 dnf install -y --setopt=install_weak_deps=False gnome-kiosk gdm gnome-session \
   xorg-x11-server-Xwayland iio-sensor-proxy krita NetworkManager-wifi linux-firmware nftables
@@ -110,12 +110,15 @@ if ! grep -q "$SW" /etc/fstab; then
 fi
 hostnamectl set-hostname "$HOST"
 
-# 3. Kid user: no sudo, GDM autologin into the Krita kiosk session.
-step 3 "Kid account (autologin; no sudo, password locked)"
+# 3. Kid user: no sudo, GDM autologin into the Krita kiosk session (never locks out an existing kid password).
+step 3 "Kid account (autologin; no sudo)"
 id "$KID" >/dev/null 2>&1 || useradd -m "$KID"
 gpasswd -d "$KID" wheel >/dev/null 2>&1 || true
-case "$(passwd -S "$KID" 2>/dev/null | awk '{print $2}')" in L|LK) ;; *) passwd -l "$KID" ;; esac
-runuser -u "$KID" -- mkdir -p /home/$KID/Art/Drawing   # as the kid: root never writes through a path in her home
+# Allow passwordless GDM re-entry for $KID (if a password is set for $KID, it stays usable too).
+if [ -f /etc/pam.d/gdm-password ] && ! grep -q "user = $KID" /etc/pam.d/gdm-password; then
+  sed -i "1a auth       sufficient   pam_succeed_if.so user = $KID quiet" /etc/pam.d/gdm-password
+fi
+runuser -u "$KID" -- mkdir -p "/home/$KID/Art/Drawing" "/home/$KID/Art/Painting" "/home/$KID/Art/Nature and Landscapes" "/home/$KID/Art/Anime and Storybook" "/home/$KID/Art/Revoy" "/home/$KID/Art/Design" "/home/$KID/Art/Lettering" "/home/$KID/Art/Interior Design" "/home/$KID/Art/3D Home" "/home/$KID/Art/Blender" "/home/$KID/Art/Notes" "/home/$KID/Art/Inspire"
 cat > /etc/gdm/custom.conf <<EOF
 [daemon]
 AutomaticLoginEnable=True
@@ -126,8 +129,6 @@ printf '[User]\nSession=krita-kiosk\nSystemAccount=false\n' > /var/lib/AccountsS
 
 # 4. Session = GNOME Kiosk + Krita, the dock, and the Library app. Root-owned files; the kid cannot edit them.
 step 4 "Kiosk session files"
-#    Only one app runs at a time (less memory): the dock closes the open app before it starts the next one.
-#    If an app crashes, systemd starts it again. If the kid quits it, the dock opens Krita.
 cat > /usr/share/wayland-sessions/krita-kiosk.desktop <<'EOF'
 [Desktop Entry]
 Name=Krita Kiosk
@@ -156,10 +157,12 @@ After=gnome-session.target
 [Service]
 Environment=QT_QPA_PLATFORM=xcb
 ExecStart=/opt/art-kit/dock/krita-open
+MemoryHigh=2000M
+MemoryMax=2400M
+TasksMax=256
 Restart=on-failure
 RestartSec=1
 EOF
-# Library app and dock (steps 12 and 14). All apps run on X11 (Xwayland): the dock raises them with xdotool.
 cat > /etc/systemd/user/art-library.service <<'EOF'
 [Unit]
 Description=Library app (kiosk)
@@ -169,6 +172,9 @@ After=gnome-session.target
 [Service]
 Environment=GDK_BACKEND=x11
 ExecStart=/usr/bin/python3 /opt/art-kit/app/library-app.py
+MemoryHigh=700M
+MemoryMax=900M
+TasksMax=128
 Restart=on-failure
 RestartSec=1
 EOF
@@ -202,6 +208,22 @@ done
 echo "[org/gnome/mutter]" >> /etc/dconf/db/local.d/00-kiosk
 echo "overlay-key=''" >> /etc/dconf/db/local.d/00-kiosk
 echo "/org/gnome/mutter/overlay-key" >> /etc/dconf/db/local.d/locks/00-kiosk
+# Never lock the screen on idle or wake from sleep (the kid account autologins into the kiosk).
+cat >> /etc/dconf/db/local.d/00-kiosk <<'EOF'
+[org/gnome/desktop/screensaver]
+lock-enabled=false
+idle-activation-enabled=false
+
+[org/gnome/desktop/lockdown]
+disable-lock-screen=true
+disable-user-switching=true
+EOF
+cat >> /etc/dconf/db/local.d/locks/00-kiosk <<'EOF'
+/org/gnome/desktop/screensaver/lock-enabled
+/org/gnome/desktop/screensaver/idle-activation-enabled
+/org/gnome/desktop/lockdown/disable-lock-screen
+/org/gnome/desktop/lockdown/disable-user-switching
+EOF
 mkdir -p /etc/dconf/profile
 grep -q '^system-db:local' /etc/dconf/profile/user 2>/dev/null || printf 'user-db:user\nsystem-db:local\n' > /etc/dconf/profile/user
 dconf update
@@ -212,14 +234,60 @@ PY_SO=$(rpm -qla 'krita*' | grep -E 'kritapykrita\.so$' | paste -sd:)
 [ -n "$PY_SO" ] || { echo "ERROR: kritapykrita.so not found; check Krita's Python plugin by hand." >&2; exit 1; }
 echo "%_netsharedpath $PY_SO" > /etc/rpm/macros.kiosk
 echo "$PY_SO" | tr : '\n' | xargs rm -f
-# Krita defaults for 2 GB RAM + palm rejection (only pen paints on canvas; touch still pans/zooms).
-printf 'imageWidthDef=1920\nimageHeightDef=1200\nimageResolutionDef=150\nundoStackLimit=30\nAutoSaveInterval=300\ndisableTouchOnCanvas=true\n' > /etc/xdg/kritarc
+# Krita defaults for 2 GB RAM + 60s autosave + local backup versions + palm rejection + large toolbox icons.
+cat > /etc/xdg/kritarc <<EOF
+imageWidthDef=1920
+imageHeightDef=1200
+imageResolutionDef=150
+undoStackLimit=30
+AutoSaveInterval=60
+CreateBackupFile=true
+backupfilelocation=0
+numberofbackupfiles=10
+autosavefileshidden=false
+disableTouchOnCanvas=true
+ToolBoxIconSize=32
+memoryHardLimitPercent=35
+memorySoftLimitPercent=5
+memoryPoolLimitPercent=2
+
+[FileDialog]
+LastUsedDir=/home/$KID/Art/Drawing
+EOF
+# Remove browser leftovers (e.g. Firefox from installer) and register a no-op URL handler so
+# tapping Help/Web links in Krita, Sweet Home 3D, or Blender cannot spawn a browser storm.
+dnf remove -y --noautoremove firefox firefox-langpacks anaconda-webui anaconda-live >/dev/null 2>&1 || true
+cat > /usr/share/applications/artkit-noop.desktop <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=Disabled Browser
+Exec=/usr/bin/true %u
+NoDisplay=true
+MimeType=x-scheme-handler/http;x-scheme-handler/https;text/html;
+EOF
+cat > /etc/xdg/mimeapps.list <<'EOF'
+[Default Applications]
+x-scheme-handler/http=artkit-noop.desktop
+x-scheme-handler/https=artkit-noop.desktop
+text/html=artkit-noop.desktop
+EOF
+update-desktop-database /usr/share/applications >/dev/null 2>&1 || true
+# Disable coredump storage so an app crash cannot spawn concurrent coredump workers and freeze RAM.
+mkdir -p /etc/systemd/coredump.conf.d
+cat > /etc/systemd/coredump.conf.d/kiosk.conf <<'EOF'
+[Coredump]
+Storage=none
+ProcessSizeMax=0
+EOF
 if [ -f "/home/$KID/.config/kritarc" ]; then
-  if grep -q '^disableTouchOnCanvas=' "/home/$KID/.config/kritarc"; then
-    runuser -u "$KID" -- sed -i 's/^disableTouchOnCanvas=.*/disableTouchOnCanvas=true/' "/home/$KID/.config/kritarc"
-  else
-    runuser -u "$KID" -- sh -c 'printf "\ndisableTouchOnCanvas=true\n" >> "$1"' _ "/home/$KID/.config/kritarc"
-  fi
+  for kv in "disableTouchOnCanvas=true" "AutoSaveInterval=60" "CreateBackupFile=true" "backupfilelocation=0" "numberofbackupfiles=10" "autosavefileshidden=false"; do
+    k="${kv%%=*}"
+    if grep -q "^$k=" "/home/$KID/.config/kritarc"; then
+      runuser -u "$KID" -- sed -i "s/^$k=.*/$kv/" "/home/$KID/.config/kritarc"
+    else
+      runuser -u "$KID" -- sh -c 'printf "\n%s\n" "$1" >> "$2"' _ "$kv" "/home/$KID/.config/kritarc"
+    fi
+  done
 fi
 
 # 7. No network for the kid user. Root, Tailscale, and the admin keep network.
@@ -292,22 +360,49 @@ for app in com.sweethome3d.Sweethome3d org.blender.Blender; do
     --filesystem=/home/$KID/Art --filesystem=/var/lib/art-kit/Library:ro --filesystem=/home/$KID/Library:ro
 done
 flatpak override --system org.blender.Blender --nosocket=wayland --socket=x11   # X11: the dock can raise it
-# Detect HiDPI primary display (>= 2200px wide, e.g. Surface Pro 2736x1824) for readable app UI scaling.
+# Detect HiDPI primary display (>= 2200px wide, e.g. Surface Pro 2736x1824) for touch-friendly 2x UI scaling.
 HIDPI_W=$(head -n 1 /sys/class/drm/card*-*/modes 2>/dev/null | grep -oE '^[0-9]+' | sort -nr | head -n 1 || true)
 UI_SCALE=1.0
-[ "${HIDPI_W:-0}" -ge 2200 ] && UI_SCALE=1.5
+[ "${HIDPI_W:-0}" -ge 2200 ] && UI_SCALE=2.0
 # Sweet Home 3D: smaller Java heap, no OpenGL for 2D (OpenGL left black, frozen areas on weak GPUs), HiDPI scale.
 flatpak override --system com.sweethome3d.Sweethome3d --env="_JAVA_OPTIONS=-Xmx700m -XX:+UseSerialGC -Dsun.java2d.opengl=false -Dsun.java2d.uiScale=$UI_SCALE"
-# Blender: save the kid's preferences (no Quick Setup or splash, 3-button mouse emulation for pen, readable UI scale).
+# Blender: save the kid's preferences (no Quick Setup or splash, 3-button mouse emulation for pen, 1-min autosave into ~/Art/Blender/.autosave, 5 save versions).
 BV=$(LC_ALL=C flatpak info org.blender.Blender | awk '$1 == "Version:" { split($2, v, "."); print v[1] "." v[2] }')   # e.g. 4.5
 if [ -n "$BV" ]; then
+  runuser -u "$KID" -- mkdir -p "/home/$KID/Art/Blender/.autosave"
   KRUN=$(mktemp -d)
   chown "$KID:$KID" "$KRUN" && chmod 700 "$KRUN"
   (cd / && runuser -u "$KID" -- env -u DBUS_SESSION_BUS_ADDRESS -u DISPLAY -u WAYLAND_DISPLAY \
     HOME="/home/$KID" XDG_RUNTIME_DIR="$KRUN" flatpak run org.blender.Blender -b --factory-startup --python-expr \
-    "import bpy; p = bpy.context.preferences; p.view.show_splash = False; p.view.ui_scale = $UI_SCALE; p.inputs.use_mouse_emulate_3_button = True; bpy.ops.wm.save_userpref()") \
+    "import bpy; p = bpy.context.preferences; p.view.show_splash = False; p.view.ui_scale = $UI_SCALE; p.inputs.use_mouse_emulate_3_button = True; p.filepaths.use_auto_save_temporary_files = True; p.filepaths.auto_save_time = 1; p.filepaths.temporary_directory = '/home/$KID/Art/Blender/.autosave'; p.filepaths.save_version = 5; bpy.ops.wm.save_userpref(); bpy.ops.wm.save_as_mainfile(filepath='/home/$KID/Art/Blender/.blank-template.blend')") \
     || echo "WARNING: Blender default prefs skipped (non-fatal)."
+  if [ -f "/home/$KID/Art/Blender/.blank-template.blend" ]; then
+    install -D -m 644 "/home/$KID/Art/Blender/.blank-template.blend" /opt/art-kit/dock/blank.blend
+    rm -f "/home/$KID/Art/Blender/.blank-template.blend"
+  fi
   rm -rf "$KRUN"
+fi
+
+# Build pure-white 1920x1200 Krita blank template so krita-open auto-creates timestamped canvases.
+if [ -f /usr/share/krita/templates/texture/.source/Texture2048x20488bitsrgb.kra ]; then
+  mkdir -p /opt/art-kit/dock
+  python3 -c '
+import re, zipfile
+src = "/usr/share/krita/templates/texture/.source/Texture2048x20488bitsrgb.kra"
+dst = "/opt/art-kit/dock/blank.kra"
+with zipfile.ZipFile(src, "r") as zin, zipfile.ZipFile(dst, "w") as zout:
+    for info in zin.infolist():
+        data = zin.read(info.filename)
+        if info.filename == "maindoc.xml":
+            txt = data.decode("utf-8")
+            txt = re.sub(r"width=\"\d+\"", "width=\"1920\"", txt)
+            txt = re.sub(r"height=\"\d+\"", "height=\"1200\"", txt)
+            data = txt.encode("utf-8")
+        elif info.filename.endswith("layer3.defaultpixel"):
+            data = b"\xff\xff\xff\xff"
+        comp = zipfile.ZIP_STORED if info.filename == "mimetype" else zipfile.ZIP_DEFLATED
+        zout.writestr(info.filename, data, compress_type=comp)
+' && chmod 644 /opt/art-kit/dock/blank.kra || true
 fi
 
 # 13. Dock at the bottom edge: Krita, Sweet Home 3D, Blender, Library, Wi-Fi, Report, battery, backup state, Power.
@@ -316,6 +411,7 @@ step 13 "Kiosk dock, Wi-Fi polkit, telemetry and report shippers"
 install -D -m 755 "$(dirname "$0")/dock/kiosk-dock.py" /opt/art-kit/dock/kiosk-dock.py
 install -D -m 644 "$(dirname "$0")/dock/telemetry.py" /opt/art-kit/dock/telemetry.py
 install -D -m 755 "$(dirname "$0")/dock/krita-open" /opt/art-kit/dock/krita-open
+install -D -m 755 "$(dirname "$0")/dock/blender-open" /opt/art-kit/dock/blender-open
 install -D -m 755 "$(dirname "$0")/art-kit-telemetry.py" /usr/local/sbin/art-kit-telemetry
 install -D -m 755 "$(dirname "$0")/art-kit-reporter.py" /usr/local/sbin/art-kit-reporter
 MON=$(grep -l '^connected' /sys/class/drm/card*-*/status 2>/dev/null | head -n 1 | cut -d/ -f5 | cut -d- -f2- || true)
@@ -378,7 +474,7 @@ cat > /etc/systemd/system/art-kit-reporter.path <<'EOF'
 Description=Watch Art Kit problem report spool
 
 [Path]
-DirectoryNotEmpty=/var/spool/art-kit/reports
+PathChanged=/var/spool/art-kit/reports
 
 [Install]
 WantedBy=multi-user.target

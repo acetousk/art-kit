@@ -20,11 +20,11 @@ Page 63 and 64: read about Blackletter and its dark color on a page. Page 68: re
 4. If you have none, pick the heaviest, darkest font.
 5. Type "Dragon Fair" in this font. Set it large. Add a short subtitle in a plain font.
 6. Band 2: pick a slab serif font with thick square feet. Type "Farm Market" large.
-   You should see a sturdy, friendly feel.
+   You should see: a sturdy, friendly feel.
 7. Add the subtitle in a light sans serif font.
 8. Band 3: pick a clean sans serif font. Type "Robot Lab" large.
 9. Add a small sans line for the time and place.
-   You should see a clean, modern feel.
+   You should see: a clean, modern feel.
 10. Use the Fill Tool to give each band a background color that suits it.
 11. For each band, add one line saying why the type matches.
 12. Press Ctrl + S. Save as ~/Art/Design/032-slab-sans-black.kra.

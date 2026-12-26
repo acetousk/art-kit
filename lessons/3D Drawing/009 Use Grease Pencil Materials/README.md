@@ -20,8 +20,8 @@ Open the Material Properties tab. Look at the Material Slots list. Look at the S
 6. Open the Fill panel. Turn on Fill.
 7. Set the fill color to light yellow.
 8. Go to Draw Mode. Draw a closed circle with the Ink material.
-9. You should see: the stroke is brown. The inside is yellow.
-10. Save the file as ~/Art/3D Drawing/009-materials.blend.
+   You should see: the stroke is brown. The inside is yellow.
+9. Save the file as ~/Art/3D Drawing/009-materials.blend.
 
 ## Check your work
 - Does the material have Stroke and Fill parts?

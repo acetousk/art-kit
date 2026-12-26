@@ -21,6 +21,7 @@ Brown page 28: see how each letter sits in a square grid with circles drawn on i
 5. In the second square, draw H. The stems touch the sides and the bar sits at the middle.
 6. In the third square, draw A. The point touches the top and the feet touch the bottom corners.
 7. In the fourth square, draw N with two stems and a diagonal.
+   You should see: O, H, A, and N each fill a clean square box evenly.
 8. In row 2, draw a tall rectangle 2 cells wide. Draw I in it.
 9. Draw a rectangle 4 cells wide and draw E in it.
 10. Look at O and I together. Which other letters can you guess from them?

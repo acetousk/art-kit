@@ -120,7 +120,7 @@ def on_activate(app, lib):
         from gi.repository import Gdk
         mon = Gdk.Display.get_default().get_monitors().get_item(0)
         if mon and mon.get_geometry().width >= 2200 and mon.get_scale_factor() == 1:
-            view.set_zoom_level(1.5)
+            view.set_zoom_level(2.0)
     except Exception:
         pass
 

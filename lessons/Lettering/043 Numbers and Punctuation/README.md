@@ -26,6 +26,7 @@ FontForge page 130: read the reasons numerals are hard. Page 131: see proportion
 10. Draw the comma: a dab and a short tail. Make the tail thinner, 44 px.
 11. Draw the question mark: an open curve over a dab. Try two versions and keep the better one.
 12. Write 1 7 8 0 2024 as a test line. Do all numbers look even?
+   You should see: numbers that sit on the same baseline with even spacing.
 13. Press Ctrl+S to save to ~/Art/Lettering/font-extra.kra.
 
 ## Check your work

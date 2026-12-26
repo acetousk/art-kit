@@ -23,7 +23,7 @@ Hass page 61: read the FedEx example. Sinel pages 5 and 6: re-read the note on s
 7. Version 3: the mark in your main color on white.
 8. Version 4: reversed. Draw a dark rectangle with the Rectangle Tool. Place a white mark on it.
 9. Version 5: the tiny mark at 64 px.
-   You should see if the tiny mark is still readable.
+   You should see: if the tiny mark is still readable.
 10. Version 6: put the mark on a busy pattern from lesson 049. Check that it still reads.
 11. Fix any weak version. Simplify the mark if needed.
 12. Label each version in small text.

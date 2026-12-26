@@ -21,8 +21,8 @@ Look at the Header menu for Interpolate. Look at the Step and Layer options.
 7. Set Step to 1. Set Layer to Active.
 8. Click OK or the confirm button.
 9. Play the Timeline from frame 1 to frame 10.
-10. You should see: the ball moves smoothly from left to right.
-11. Save the file as ~/Art/3D Drawing/027-interpolate.blend.
+   You should see: the ball moves smoothly from left to right.
+10. Save the file as ~/Art/3D Drawing/027-interpolate.blend.
 
 ## Check your work
 - Did Interpolate Sequence add frames between your two keys?

@@ -21,10 +21,10 @@ Page 62: read the start of Typography and Figure 3.9. Page 63: read the two func
 5. Make a third "Hello" in a font with small feet on the letters (a serif font).
 6. Make a fourth in a font that looks handwritten.
 7. Make a fifth in a plain font with no feet (sans serif).
-   You should see five voices from one word.
+   You should see: five voices from one word.
 8. Next to each, write the voice in small text: "loud", "soft", "formal", "friendly", "plain".
 9. At the bottom, write a short sentence of 12 words in a quiet text font. Set Font Size small.
-   You should see that text type must be easy to read.
+   You should see: that text type must be easy to read.
 10. Pick the voice you would use for a school play poster. Circle it with the Ellipse Tool.
 11. Press Ctrl + S. Save as ~/Art/Design/030-type-voices.kra.
 

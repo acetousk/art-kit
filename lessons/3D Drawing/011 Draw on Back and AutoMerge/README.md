@@ -20,8 +20,8 @@ Open the Draw Mode Tool Settings. Look for Draw on Back and AutoMerge in the Dra
 6. Turn Draw on Back off.
 7. Turn on AutoMerge.
 8. Draw a line that starts at the end of the red line.
-9. You should see: the new line joins the red line at the end.
-10. Save the file as ~/Art/3D Drawing/011-back-merge.blend.
+   You should see: the new line joins the red line at the end.
+9. Save the file as ~/Art/3D Drawing/011-back-merge.blend.
 
 ## Check your work
 - Did the blue line go under the red line with Draw on Back?

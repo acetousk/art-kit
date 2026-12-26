@@ -1,0 +1,38 @@
+#!/usr/bin/env python3
+"""Launch Blender with an automatic timestamped .blend file in ~/Art/Blender (zero filename prompt)."""
+import datetime, os, shutil, sys
+
+TEMPLATE = '/opt/art-kit/dock/blank.blend'
+
+
+def create_timestamped_blend(art_dir=None, template=TEMPLATE):
+    bdir = os.path.join(art_dir or os.path.expanduser('~/Art'), 'Blender')
+    os.makedirs(os.path.join(bdir, '.autosave'), exist_ok=True)
+    if not os.path.isfile(template):
+        return ''
+    stamp = datetime.datetime.now().strftime('%Y-%m-%d_%H-%M-%S')
+    dst = os.path.join(bdir, f'{stamp}.blend')
+    idx = 1
+    while os.path.exists(dst):
+        dst = os.path.join(bdir, f'{stamp}-{idx}.blend')
+        idx += 1
+    tmp = dst + '.tmp'
+    shutil.copyfile(template, tmp)
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, dst)
+    return dst
+
+
+def main():
+    args = ['/usr/bin/flatpak', 'run', 'org.blender.Blender']
+    if sys.argv[1:]:
+        args.extend(sys.argv[1:])
+    else:
+        auto = create_timestamped_blend()
+        if auto:
+            args.append(auto)
+    os.execv('/usr/bin/flatpak', args)
+
+
+if __name__ == '__main__':
+    main()

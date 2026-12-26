@@ -16,14 +16,14 @@ Jones pages 141 and 145: see tiles from the Alhambra with repeating star and dia
 ## Steps
 1. Open Krita. Make a new document 600 x 600 px at 150 ppi.
 2. Choose View ‣ Wrap Around Mode.
-   You should see the canvas repeat in every direction.
+   You should see: the canvas repeat in every direction.
 3. Pick the Freehand Brush Tool and a hard round brush. Draw a leaf shape in the middle of the tile.
 4. Draw a second shape that crosses the right edge.
-   You should see it appear again on the left edge.
+   You should see: it appear again on the left edge.
 5. Draw a third shape that crosses the top edge and comes in at the bottom.
 6. Add small dots in the gaps to balance the density.
 7. Zoom out. Look at the repeat.
-   You should see no seams and a clear rhythm.
+   You should see: no seams and a clear rhythm.
 8. Fix any gap that looks empty or any shape that looks too crowded.
 9. Add a flat background color on a layer under the shapes.
 10. Choose File ‣ Export. Save it as a PNG named 049-tile.png in ~/Art/Design.

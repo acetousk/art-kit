@@ -18,10 +18,10 @@ Hass page 73: read the sentence about serif and sans serif contrast. Dow page 65
 2. Pick the Text Tool. Type a title in a bold serif font: "Autumn Fair".
 3. Under it, type a subtitle in a light sans serif font.
 4. Type three lines of details in the same sans font, smaller.
-   You should see a clear pair with strong contrast.
+   You should see: a clear pair with strong contrast.
 5. Now make a bad pair on the right side. Use two serif fonts that look nearly alike.
 6. Compare the two sets.
-   You should see the bad pair look like a mistake.
+   You should see: the bad pair look like a mistake.
 7. Now make a lettering shape. Type the word "FAIR" in very heavy letters.
 8. In the Text Properties docker, change Letter Spacing until the letters are even. Try tight and loose.
 9. Squint at "FAIR". Does it look like one even gray block?

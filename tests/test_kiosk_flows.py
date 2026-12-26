@@ -1,5 +1,5 @@
 """Automated tests for Art Kit kiosk good flows, bad flows, telemetry, Wi-Fi parser, and problem reporter."""
-import importlib.util, json, os, sys, tempfile, types, unittest
+import importlib.machinery, importlib.util, json, os, sys, tempfile, types, unittest
 from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -10,9 +10,10 @@ import telemetry
 
 
 def _load_module(name, path):
-    spec = importlib.util.spec_from_file_location(name, path)
+    loader = importlib.machinery.SourceFileLoader(name, path)
+    spec = importlib.util.spec_from_loader(name, loader)
     mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
+    loader.exec_module(mod)
     return mod
 
 
@@ -41,11 +42,11 @@ class TestGeometryFlows(unittest.TestCase):
 
     def test_dock_px_1x_and_2x_hidpi(self):
         dock.LOGICAL_H[0] = 912
-        self.assertEqual(dock.dock_px(1824), 160)
+        self.assertEqual(dock.dock_px(1824), 192)
         dock.LOGICAL_H[0] = 1080
-        self.assertEqual(dock.dock_px(1080), 80)
+        self.assertEqual(dock.dock_px(1080), 96)
         dock.LOGICAL_H[0] = 0
-        self.assertEqual(dock.dock_px(1824), 80)
+        self.assertEqual(dock.dock_px(1824), 96)
 
     def test_split_rects_leave_zero_overlap_with_dock(self):
         dock.LOGICAL_H[0] = 912
@@ -53,10 +54,10 @@ class TestGeometryFlows(unittest.TestCase):
             left, right = dock.split_rects()
         self.assertEqual(left[0], 0)
         self.assertEqual(left[1], 0)
-        self.assertEqual(left[3], 1824 - 160)
+        self.assertEqual(left[3], 1824 - 192)
         self.assertEqual(right[0], left[2])
         self.assertEqual(left[2] + right[2], 2736)
-        self.assertEqual(right[3], 1824 - 160)
+        self.assertEqual(right[3], 1824 - 192)
 
     def test_clamp_dialog_keeps_oversized_dialog_above_dock(self):
         dock.LOGICAL_H[0] = 912
@@ -77,7 +78,7 @@ class TestGeometryFlows(unittest.TestCase):
         move_call = next(c for c in calls if c[0] == 'windowmove')
         new_w, new_h = int(size_call[2]), int(size_call[3])
         new_x, new_y = int(move_call[2]), int(move_call[3])
-        self.assertLessEqual(new_y + new_h, 1824 - 160)
+        self.assertLessEqual(new_y + new_h, 1824 - 192)
         self.assertGreaterEqual(new_x, 16)
         self.assertGreaterEqual(new_y, 16)
         self.assertLessEqual(new_w, 2736 - 32)
@@ -245,10 +246,233 @@ class TestProblemReporterFlows(unittest.TestCase):
         self.assertEqual(seen[0][1]['operationId'], rec['id'])
         self.assertEqual(seen[0][2]['api_key'], 'dev-secret')
 
+    def test_fit_ignores_2px_xwayland_jitter(self):
+        dock.LOGICAL_H[0] = 912
+        calls = []
+
+        def fake_xdo(*args):
+            calls.append(args)
+            if args == ('getdisplaygeometry',):
+                return ['2736', '1824']
+            return []
+
+        fake_xprop = types.SimpleNamespace(stdout='_MOTIF_WM_HINTS(MOTIF_WM_HINTS) = 2, 0, 0, 0, 0')
+        with mock.patch.object(dock, 'xdo', side_effect=fake_xdo), \
+             mock.patch.object(dock, 'geom', return_value=(-1, 0, 2736, 1632)), \
+             mock.patch.object(dock.subprocess, 'run', return_value=fake_xprop):
+            dock.fit('12345')
+        self.assertFalse(any(c[0] in ('windowmove', 'windowsize') for c in calls))
+
+    def test_window_config_separates_dock_and_dialog_classes(self):
+        with open(os.path.join(ROOT, 'kiosk', 'dock', 'window-config.ini'), encoding='utf-8') as fh:
+            ini = fh.read()
+        self.assertIn('match-class=org.artkit.Dock', ini)
+        self.assertIn('match-class=org.artkit.Dialog', ini)
+
+    def test_memory_guard_allows_first_app_and_blocks_under_pressure(self):
+        low = {'total': 3800, 'avail': 500, 'swap_total': 4000, 'swap_used': 500}
+        # First app always allowed even when RAM is tight.
+        self.assertTrue(dock.can_launch_app(850, 0, ms=low)[0])
+        # Second heavy app blocked when avail < need_mb.
+        ok, reason = dock.can_launch_app(850, 1, ms=low)
+        self.assertFalse(ok)
+        self.assertIn('500 MB', reason)
+        # Swap pressure > 65% blocks launching additional apps.
+        high_swap = {'total': 3800, 'avail': 1500, 'swap_total': 4000, 'swap_used': 3000}
+        self.assertFalse(dock.can_launch_app(450, 1, ms=high_swap)[0])
+        # Healthy headroom allows launch.
+        healthy = {'total': 3800, 'avail': 1600, 'swap_total': 4000, 'swap_used': 400}
+        self.assertTrue(dock.can_launch_app(850, 1, ms=healthy)[0])
+
+    def test_file_manager_scoping_and_trash(self):
+        root = dock.ensure_art_folders(self.tmp.name)
+        sample = os.path.join(root, 'Drawing', 'cat.kra')
+        with open(sample, 'wb') as fh:
+            fh.write(b'test')
+        entries = dock.list_art_entries('Drawing', base=root)
+        self.assertEqual([e['name'] for e in entries], ['cat.kra'])
+        self.assertEqual(entries[0]['app'], 'Krita')
+        self.assertEqual(dock.file_app_for('room.sh3d'), '3D Home')
+        self.assertEqual(dock.file_app_for('donut.blend'), 'Blender')
+        # Traversal outside ~/Art is rejected.
+        with self.assertRaises(ValueError):
+            dock.safe_art_path('../../etc/passwd', base=root)
+        # Delete moves to ~/Art/.Trash rather than permanent unlink.
+        trashed = dock.trash_art_file('Drawing/cat.kra', base=root)
+        self.assertFalse(os.path.exists(sample))
+        self.assertTrue(os.path.isfile(trashed))
+        self.assertIn('.Trash', trashed)
+
     def test_reporter_noop_when_unconfigured(self):
         sent, failed = reporter.process_spool(conf_path=os.path.join(self.tmp.name, 'nope.conf'),
                                               reports_dir=os.path.join(self.tmp.name, 'reports'))
         self.assertEqual((sent, failed), (0, 0))
+
+    def test_inspiration_catalog_includes_sketches_storybook_and_3d_builds(self):
+        insp = os.path.join(ROOT, 'library', 'inspiration.txt')
+        with open(insp, encoding='utf-8') as fh:
+            rows = [l.rstrip('\n').split('|') for l in fh if l.strip() and not l.startswith('#')]
+        self.assertGreaterEqual(len(rows), 300)
+        folders = {}
+        seen = set()
+        for r in rows:
+            self.assertEqual(len(r), 4)
+            self.assertTrue(r[2].startswith('https://'))
+            self.assertNotIn('openmoji', r[2].lower())
+            key = (r[0], r[1])
+            self.assertNotIn(key, seen)
+            seen.add(key)
+            folders[r[0]] = folders.get(r[0], 0) + 1
+        self.assertGreaterEqual(folders.get('00-3D-Build-Ideas', 0), 20)
+        self.assertGreaterEqual(folders.get('00-Sketches-and-Ink', 0), 40)
+        self.assertGreaterEqual(folders.get('00-Storybook-and-Cartoon', 0), 60)
+
+    def test_library_transparent_png_thumb_and_lucky(self):
+        from PIL import Image
+        sys.path.insert(0, os.path.join(ROOT, 'app'))
+        import library as libmod
+        insp = os.path.join(self.tmp.name, 'Library', 'Inspiration', '00-Simple-Cartoons')
+        os.makedirs(insp, exist_ok=True)
+        pic = os.path.join(insp, 'OpenMoji_Cat_1F431.png')
+        im = Image.new('RGBA', (64, 64), (0, 0, 0, 0))
+        im.putpixel((32, 32), (255, 0, 0, 255))
+        im.save(pic, 'PNG')
+        lib = libmod.Library(self.tmp.name)
+        pick = lib.lucky()
+        self.assertEqual(pick['coll'], '00-Simple-Cartoons')
+        self.assertEqual(pick['file'], 'OpenMoji_Cat_1F431.png')
+        thumb = lib.thumb(pick['rel'])
+        with Image.open(thumb) as tim:
+            # Transparent corner composites onto #efe8d8 cream mat, not black.
+            r, g, b = tim.getpixel((0, 0))
+            self.assertGreater(r, 220)
+            self.assertGreater(g, 215)
+            self.assertGreater(b, 200)
+
+    def test_backup_watcher_detects_create_edit_and_nested_subdir(self):
+        watch_mod = _load_module('backup_watch', os.path.join(ROOT, 'kiosk', 'backup-watch.py'))
+        art = os.path.join(self.tmp.name, 'Art')
+        os.makedirs(art, exist_ok=True)
+        w = watch_mod.InotifyWatcher(recursive_roots=[art])
+        try:
+            # 1. File creation triggers change.
+            p = os.path.join(art, 'sketch.kra')
+            with open(p, 'wb') as fh:
+                fh.write(b'v1')
+            self.assertTrue(w.read_events())
+            # 2. In-place edit of existing file triggers change.
+            with open(p, 'r+b') as fh:
+                fh.write(b'v2')
+            self.assertTrue(w.read_events())
+            # 3. Newly created nested subfolder is watched dynamically.
+            nested = os.path.join(art, 'Drawing', 'Dragons')
+            os.makedirs(nested, exist_ok=True)
+            self.assertTrue(w.read_events())
+            np = os.path.join(nested, 'fire.kra')
+            with open(np, 'wb') as fh:
+                fh.write(b'dragon')
+            self.assertTrue(w.read_events())
+            # 4. In-place edit inside nested subfolder triggers change.
+            with open(np, 'r+b') as fh:
+                fh.write(b'DRAGON')
+            self.assertTrue(w.read_events())
+            # 5. Temp files are ignored.
+            tmpf = os.path.join(nested, 'fire.kra.tmp')
+            with open(tmpf, 'wb') as fh:
+                fh.write(b'partial')
+            self.assertFalse(w.read_events())
+        finally:
+            w.close()
+
+    def test_install_blocks_browser_escape_and_caps_memory(self):
+        with open(os.path.join(ROOT, 'kiosk', 'install.sh'), encoding='utf-8') as fh:
+            sh = fh.read()
+        self.assertIn('artkit-noop.desktop', sh)
+        self.assertIn('Storage=none', sh)
+        self.assertIn('MemoryMax=2400M', sh)
+        self.assertIn('TasksMax=256', sh)
+        self.assertIn('memoryHardLimitPercent=35', sh)
+        self.assertIn('AutoSaveInterval=60', sh)
+        self.assertIn('CreateBackupFile=true', sh)
+
+    def test_snapshot_history_and_timestamped_new_and_restore(self):
+        snap_mod = _load_module('art_snapshot', os.path.join(ROOT, 'kiosk', 'art-kit-snapshot.py'))
+        krita_open = _load_module('krita_open', os.path.join(ROOT, 'kiosk', 'dock', 'krita-open'))
+
+        # 1. Auto-timestamped new drawing creation (zero naming dialog) + autosave crash recovery.
+        tpl = os.path.join(self.tmp.name, 'blank.kra')
+        with open(tpl, 'wb') as fh:
+            fh.write(b'BLANK_KRA')
+        art = dock.ensure_art_folders(os.path.join(self.tmp.name, 'kid_art'))
+        created = krita_open.pick_or_create_drawing(art_dir=art, templates=(tpl,))
+        self.assertTrue(os.path.isfile(created))
+        self.assertTrue(created.endswith('.kra'))
+        self.assertIn('/Drawing/', created)
+
+        # If an unrecovered autosave exists, krita-open resumes its parent drawing instead of making a blank one.
+        autosave = created + '-autosave.kra'
+        with open(autosave, 'wb') as fh:
+            fh.write(b'UNRECOVERED_WORK')
+        resumed = krita_open.pick_or_create_drawing(art_dir=art, templates=(tpl,))
+        self.assertEqual(resumed, created)
+        os.remove(autosave)
+
+        # 2. Version snapshot preserves previous state when a file is edited or deleted.
+        prev_art = os.path.join(self.tmp.name, 'prev_art')
+        os.makedirs(os.path.join(prev_art, 'Drawing'), exist_ok=True)
+        rel = os.path.relpath(created, art)
+        prev_copy = os.path.join(prev_art, rel)
+        with open(prev_copy, 'wb') as fh:
+            fh.write(b'STATE_V1')
+        os.utime(prev_copy, (1700000000, 1700000000))
+        with open(created, 'wb') as fh:
+            fh.write(b'STATE_V2_LONGER')
+
+        made = snap_mod.snapshot_changed(art, prev_art)
+        self.assertEqual(made, 1)
+        history = dock.list_file_history(rel, base=art)
+        self.assertEqual(len(history), 1)
+
+        # 3. Non-destructive restore opens a timestamped copy with exact V1 bytes while keeping V2 intact.
+        restored = dock.restore_history_version(history[0]['path'], rel, base=art)
+        self.assertTrue(os.path.isfile(restored))
+        self.assertEqual(open(restored, 'rb').read(), b'STATE_V1')
+        self.assertEqual(open(created, 'rb').read(), b'STATE_V2_LONGER')
+
+        # 4. Dock create_timestamped_art creates a fresh timestamped file with zero naming prompt.
+        new_path, app_name = dock.create_timestamped_art('Drawing', base=art, templates=(tpl,))
+        self.assertEqual(app_name, 'Krita')
+        self.assertTrue(os.path.isfile(new_path))
+        self.assertNotEqual(new_path, created)
+
+    def test_new_nature_and_anime_courses_and_lesson_start_api(self):
+        import glob
+        sys.path.insert(0, os.path.join(ROOT, 'app'))
+        import library as libmod
+        books_map = json.load(open(os.path.join(ROOT, 'app', 'books-map.json'), encoding='utf-8'))
+        lessons_root = os.path.join(ROOT, 'lessons')
+        nature = glob.glob(os.path.join(lessons_root, 'Nature and Landscapes', '[0-9][0-9][0-9] *', 'README.md'))
+        anime = glob.glob(os.path.join(lessons_root, 'Anime and Storybook', '[0-9][0-9][0-9] *', 'README.md'))
+        self.assertEqual(len(nature), 35)
+        self.assertEqual(len(anime), 35)
+        all_md = glob.glob(os.path.join(lessons_root, '*', '[0-9][0-9][0-9] *', 'README.md'))
+        self.assertEqual(len(all_md), 375)
+        for md in all_md:
+            with open(md, encoding='utf-8') as fh:
+                txt = fh.read()
+            self.assertIn('You should see:', txt, f'missing checkpoint in {md}')
+            for line in txt.splitlines():
+                if line.startswith('**Read:**'):
+                    for src, nums in libmod.parse_read(line):
+                        if nums:
+                            self.assertIn(src, books_map, f'unmapped book {src!r} in {md}')
+        # Verify Library.start_lesson creates topic folder and launches Krita cleanly.
+        launched = []
+        lib = libmod.Library(self.tmp.name, launch=lambda argv: launched.append(argv))
+        r = lib.start_lesson('Nature and Landscapes/001-test.kra')
+        self.assertTrue(r['ok'])
+        self.assertTrue(os.path.isdir(os.path.join(self.tmp.name, 'Art', 'Nature and Landscapes')))
+        self.assertEqual(launched[0][0], 'krita')
 
 
 if __name__ == '__main__':
