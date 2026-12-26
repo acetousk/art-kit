@@ -69,9 +69,16 @@ if [ "\${1:-}" = nightly ]; then
   else rm -f "\$E/etc.tmp"; exit 1; fi
   exit 0
 fi
+# Preserve previous versions of modified or deleted files under ~/Art/.History/ BEFORE rsync overwrites them,
+# so both the latest save and every previous state are synced immediately into Tresorit Backup.
+install -d -o $ADMIN -g $ADMIN -m 700 "\$B"
+KID_UID=\$(id -u $KID 2>/dev/null || echo "")
+KID_GID=\$(id -g $KID 2>/dev/null || echo "")
+if [ -x /usr/local/sbin/art-kit-snapshot ] && [ -d "\$H/Art" ] && [ -d "\$B/Art" ]; then
+  /usr/local/sbin/art-kit-snapshot "\$H/Art" "\$B/Art" \${KID_UID:+--uid "\$KID_UID"} \${KID_GID:+--gid "\$KID_GID"} || true
+fi
 # Mirror kid home into $ADMIN-owned Backup folder using --chown so unchanged files keep their ctime
 # and do not trigger spurious Tresorit rescans (preserves .tresorit and .kiosk-etc inside \$B).
-install -d -o $ADMIN -g $ADMIN -m 700 "\$B"
 rsync -a --delete --no-specials --no-devices --chown=$ADMIN:$ADMIN \\
   --exclude='/.tresorit' --exclude='/.kiosk-etc' --exclude='/Library' \\
   --exclude='/.cache' --exclude='/.local/share/Trash' --exclude='/.local/share/gvfs-metadata' \\
@@ -103,6 +110,7 @@ chmod 644 /run/art-kit/backup-state.tmp && mv -f /run/art-kit/backup-state.tmp /
 EOF
 chmod 755 /usr/local/sbin/art-kit-backup
 install -m 755 "$(dirname "$0")/backup-watch.py" /usr/local/sbin/art-kit-backup-watch
+install -m 755 "$(dirname "$0")/art-kit-snapshot.py" /usr/local/sbin/art-kit-snapshot
 
 # 4. Sync folders (both owned by $ADMIN so Tresorit has full inotify + xattr ownership).
 install -d -o "$ADMIN" -g "$ADMIN" -m 700 "/home/$ADMIN/Backup" "/home/$ADMIN/From Family"

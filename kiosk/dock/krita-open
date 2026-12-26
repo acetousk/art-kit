@@ -1,6 +1,12 @@
 #!/usr/bin/env python3
-# Auto-detect HiDPI screens (e.g. Surface Pro 2736x1824) so Krita's menus and icons are easy to tap.
-import os, subprocess, sys
+"""Launch Krita with HiDPI scaling and automatic timestamped canvas creation (zero filename prompt)."""
+import datetime, os, shutil, subprocess, sys
+
+TEMPLATES = (
+    '/opt/art-kit/dock/blank.kra',
+    '/usr/share/krita/templates/texture/.source/Texture2048x20488bitsrgb.kra',
+)
+
 
 def hi_dpi():
     try:
@@ -9,19 +15,67 @@ def hi_dpi():
     except Exception:
         return False
 
-if 'QT_SCALE_FACTOR' not in os.environ and hi_dpi():
-    os.environ['QT_AUTO_SCREEN_SCALE_FACTOR'] = '0'
-    os.environ['QT_SCALE_FACTOR'] = '2'
 
-f = os.path.join(os.environ.get('XDG_RUNTIME_DIR') or f'/run/user/{os.getuid()}', 'art-kit', 'krita-file')
-args = ['/usr/bin/krita']
-if os.path.isfile(f) and os.path.getsize(f):
-    p = open(f, encoding='utf-8').read().strip()
-    try:
-        os.remove(f)
-    except OSError:
-        pass
-    if p:
-        args.append(p)
-args.extend(sys.argv[1:])
-os.execv('/usr/bin/krita', args)
+def pick_or_create_drawing(art_dir=None, templates=TEMPLATES):
+    """Resume any unrecovered crash autosave, or create a new timestamped .kra in ~/Art/Drawing."""
+    drawing_dir = os.path.join(art_dir or os.path.expanduser('~/Art'), 'Drawing')
+    os.makedirs(drawing_dir, exist_ok=True)
+    # If an unrecovered autosave exists (e.g. after power loss/crash), open its parent (or the autosave) so Krita recovers it.
+    autosaves = []
+    for name in os.listdir(drawing_dir):
+        if name.endswith('-autosave.kra'):
+            full = os.path.join(drawing_dir, name)
+            try:
+                autosaves.append((os.path.getmtime(full), full, name))
+            except OSError:
+                pass
+    if autosaves:
+        autosaves.sort(reverse=True)
+        _, full, name = autosaves[0]
+        base = name[:-len('-autosave.kra')].lstrip('.')
+        parent = os.path.join(drawing_dir, base)
+        return parent if os.path.isfile(parent) else full
+
+    # Otherwise create a fresh timestamped blank canvas so Ctrl+S saves immediately with no naming dialog.
+    tpl = next((t for t in templates if os.path.isfile(t)), None)
+    if not tpl:
+        return ''
+    stamp = datetime.datetime.now().strftime('%Y-%m-%d_%H-%M-%S')
+    dst = os.path.join(drawing_dir, f'{stamp}.kra')
+    idx = 1
+    while os.path.exists(dst):
+        dst = os.path.join(drawing_dir, f'{stamp}-{idx}.kra')
+        idx += 1
+    tmp = dst + '.tmp'
+    shutil.copyfile(tpl, tmp)
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, dst)
+    return dst
+
+
+def main():
+    if 'QT_SCALE_FACTOR' not in os.environ and hi_dpi():
+        os.environ['QT_AUTO_SCREEN_SCALE_FACTOR'] = '0'
+        os.environ['QT_SCALE_FACTOR'] = '2'
+
+    f = os.path.join(os.environ.get('XDG_RUNTIME_DIR') or f'/run/user/{os.getuid()}', 'art-kit', 'krita-file')
+    args = ['/usr/bin/krita']
+    target = ''
+    if os.path.isfile(f) and os.path.getsize(f):
+        target = open(f, encoding='utf-8').read().strip()
+        try:
+            os.remove(f)
+        except OSError:
+            pass
+    if target:
+        args.append(target)
+    elif not sys.argv[1:]:
+        auto = pick_or_create_drawing()
+        if auto:
+            args.append(auto)
+    args.extend(sys.argv[1:])
+    os.execv('/usr/bin/krita', args)
+
+
+if __name__ == '__main__':
+    main()

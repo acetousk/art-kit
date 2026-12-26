@@ -1,5 +1,5 @@
 """Automated tests for Art Kit kiosk good flows, bad flows, telemetry, Wi-Fi parser, and problem reporter."""
-import importlib.util, json, os, sys, tempfile, types, unittest
+import importlib.machinery, importlib.util, json, os, sys, tempfile, types, unittest
 from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -10,9 +10,10 @@ import telemetry
 
 
 def _load_module(name, path):
-    spec = importlib.util.spec_from_file_location(name, path)
+    loader = importlib.machinery.SourceFileLoader(name, path)
+    spec = importlib.util.spec_from_loader(name, loader)
     mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
+    loader.exec_module(mod)
     return mod
 
 
@@ -391,6 +392,58 @@ class TestProblemReporterFlows(unittest.TestCase):
         self.assertIn('MemoryMax=2400M', sh)
         self.assertIn('TasksMax=256', sh)
         self.assertIn('memoryHardLimitPercent=35', sh)
+        self.assertIn('AutoSaveInterval=60', sh)
+        self.assertIn('CreateBackupFile=true', sh)
+
+    def test_snapshot_history_and_timestamped_new_and_restore(self):
+        snap_mod = _load_module('art_snapshot', os.path.join(ROOT, 'kiosk', 'art-kit-snapshot.py'))
+        krita_open = _load_module('krita_open', os.path.join(ROOT, 'kiosk', 'dock', 'krita-open'))
+
+        # 1. Auto-timestamped new drawing creation (zero naming dialog) + autosave crash recovery.
+        tpl = os.path.join(self.tmp.name, 'blank.kra')
+        with open(tpl, 'wb') as fh:
+            fh.write(b'BLANK_KRA')
+        art = dock.ensure_art_folders(os.path.join(self.tmp.name, 'kid_art'))
+        created = krita_open.pick_or_create_drawing(art_dir=art, templates=(tpl,))
+        self.assertTrue(os.path.isfile(created))
+        self.assertTrue(created.endswith('.kra'))
+        self.assertIn('/Drawing/', created)
+
+        # If an unrecovered autosave exists, krita-open resumes its parent drawing instead of making a blank one.
+        autosave = created + '-autosave.kra'
+        with open(autosave, 'wb') as fh:
+            fh.write(b'UNRECOVERED_WORK')
+        resumed = krita_open.pick_or_create_drawing(art_dir=art, templates=(tpl,))
+        self.assertEqual(resumed, created)
+        os.remove(autosave)
+
+        # 2. Version snapshot preserves previous state when a file is edited or deleted.
+        prev_art = os.path.join(self.tmp.name, 'prev_art')
+        os.makedirs(os.path.join(prev_art, 'Drawing'), exist_ok=True)
+        rel = os.path.relpath(created, art)
+        prev_copy = os.path.join(prev_art, rel)
+        with open(prev_copy, 'wb') as fh:
+            fh.write(b'STATE_V1')
+        os.utime(prev_copy, (1700000000, 1700000000))
+        with open(created, 'wb') as fh:
+            fh.write(b'STATE_V2_LONGER')
+
+        made = snap_mod.snapshot_changed(art, prev_art)
+        self.assertEqual(made, 1)
+        history = dock.list_file_history(rel, base=art)
+        self.assertEqual(len(history), 1)
+
+        # 3. Non-destructive restore opens a timestamped copy with exact V1 bytes while keeping V2 intact.
+        restored = dock.restore_history_version(history[0]['path'], rel, base=art)
+        self.assertTrue(os.path.isfile(restored))
+        self.assertEqual(open(restored, 'rb').read(), b'STATE_V1')
+        self.assertEqual(open(created, 'rb').read(), b'STATE_V2_LONGER')
+
+        # 4. Dock create_timestamped_art creates a fresh timestamped file with zero naming prompt.
+        new_path, app_name = dock.create_timestamped_art('Drawing', base=art, templates=(tpl,))
+        self.assertEqual(app_name, 'Krita')
+        self.assertTrue(os.path.isfile(new_path))
+        self.assertNotEqual(new_path, created)
 
 
 if __name__ == '__main__':

@@ -21,7 +21,7 @@ IN_NONBLOCK = 0x00000800
 WATCH_MASK = (IN_CLOSE_WRITE | IN_MOVED_FROM | IN_MOVED_TO |
               IN_CREATE | IN_DELETE | IN_DELETE_SELF | IN_MOVE_SELF)
 
-SKIP_DIRS = {'.cache', '.tresorit', '.local', '.config', '.var', '.dbus', '.gnupg', '.pki', 'Library'}
+SKIP_DIRS = {'.cache', '.tresorit', '.local', '.config', '.var', '.dbus', '.gnupg', '.pki', 'Library', '.History', '.Trash'}
 EVENT_HDR = struct.Struct('iIII')
 
 

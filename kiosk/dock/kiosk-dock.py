@@ -38,7 +38,7 @@ STATE = '/run/art-kit/backup-state'
 APPS = [
     ('Krita', 'krita-kiosk.service', '^krita$', None, 450),
     ('3D Home', 'art-sweethome3d.service', 'sweethome3d', ['flatpak', 'run', 'com.sweethome3d.Sweethome3d'], 650),
-    ('Blender', 'art-blender.service', '^blender$', ['flatpak', 'run', 'org.blender.Blender'], 850),
+    ('Blender', 'art-blender.service', '^blender$', ['/opt/art-kit/dock/blender-open'], 850),
     ('Library', 'art-library.service', '^library-app', None, 300),
 ]
 HEAVY = {'krita-kiosk.service', 'art-sweethome3d.service', 'art-blender.service'}
@@ -662,6 +662,82 @@ def trash_art_file(rel, base=None):
     return dst
 
 
+def list_file_history(rel, base=None):
+    """Return previous saved snapshots for ~/Art/<rel> from ~/Art/.History/<rel>/, newest first."""
+    root = os.path.realpath(base) if base else art_root()
+    safe_art_path(rel, base=root)
+    bucket = os.path.realpath(os.path.join(root, '.History', rel))
+    hist_root = os.path.realpath(os.path.join(root, '.History'))
+    if not bucket.startswith(hist_root + os.sep) or not os.path.isdir(bucket):
+        return []
+    out = []
+    for name in os.listdir(bucket):
+        if name.endswith('.snap.tmp'):
+            continue
+        p = os.path.join(bucket, name)
+        if not os.path.isfile(p):
+            continue
+        try:
+            st = os.stat(p)
+        except OSError:
+            continue
+        out.append({'name': name, 'path': p, 'size': st.st_size, 'mtime': st.st_mtime})
+    out.sort(key=lambda x: x['mtime'], reverse=True)
+    return out
+
+
+def restore_history_version(snap_path, rel, base=None):
+    """Copy a previous version snapshot into a new timestamped file next to ~/Art/<rel> (non-destructive)."""
+    root = os.path.realpath(base) if base else art_root()
+    hist_root = os.path.realpath(os.path.join(root, '.History'))
+    real_snap = os.path.realpath(snap_path)
+    if not real_snap.startswith(hist_root + os.sep) or not os.path.isfile(real_snap):
+        raise ValueError('Invalid history snapshot')
+    parent_rel = os.path.dirname(rel)
+    parent_dir = safe_art_path(parent_rel, base=root)
+    os.makedirs(parent_dir, exist_ok=True)
+    ext = os.path.splitext(rel)[1] or os.path.splitext(real_snap)[1]
+    stamp = datetime.datetime.now().strftime('%Y-%m-%d_%H-%M-%S')
+    dst = os.path.join(parent_dir, '%s-restored%s' % (stamp, ext))
+    idx = 1
+    while os.path.exists(dst):
+        dst = os.path.join(parent_dir, '%s-restored-%d%s' % (stamp, idx, ext))
+        idx += 1
+    shutil.copyfile(real_snap, dst)
+    os.chmod(dst, 0o644)
+    return dst
+
+
+def create_timestamped_art(folder_rel='Drawing', base=None, templates=None):
+    """Create a fresh timestamped .kra or .blend file with zero filename prompt. Returns (path, app_name)."""
+    root = ensure_art_folders(base=base)
+    top = (folder_rel or 'Drawing').split(os.sep)[0]
+    if top == 'Blender':
+        ext, app_name = '.blend', 'Blender'
+        tpls = templates or ('/opt/art-kit/dock/blank.blend',)
+    else:
+        ext, app_name = '.kra', 'Krita'
+        folder_rel = folder_rel if top in ('Drawing', 'Inspire') else 'Drawing'
+        tpls = templates or ('/opt/art-kit/dock/blank.kra',
+                             '/usr/share/krita/templates/texture/.source/Texture2048x20488bitsrgb.kra')
+    tpl = next((t for t in tpls if os.path.isfile(t)), None)
+    if not tpl:
+        raise FileNotFoundError('Template not found for ' + app_name)
+    target_dir = safe_art_path(folder_rel, base=root)
+    os.makedirs(target_dir, exist_ok=True)
+    stamp = datetime.datetime.now().strftime('%Y-%m-%d_%H-%M-%S')
+    dst = os.path.join(target_dir, stamp + ext)
+    idx = 1
+    while os.path.exists(dst):
+        dst = os.path.join(target_dir, '%s-%d%s' % (stamp, idx, ext))
+        idx += 1
+    tmp = dst + '.tmp'
+    shutil.copyfile(tpl, tmp)
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, dst)
+    return dst, app_name
+
+
 def _fmt_size(n):
     if n < 1024:
         return '%d B' % n
@@ -969,10 +1045,12 @@ def open_files_dialog(app):
     hdr = Gtk.Box(spacing=8)
     title_lbl = Gtk.Label(label='My Art', xalign=0, hexpand=True, css_classes=['heading'])
     up_btn = Gtk.Button(label='↑ Up')
+    new_art_btn = Gtk.Button(label='＋ New', css_classes=['primary'])
     new_dir_btn = Gtk.Button(label='+ Folder')
     close_btn = Gtk.Button(label='Close')
     hdr.append(title_lbl)
     hdr.append(up_btn)
+    hdr.append(new_art_btn)
     hdr.append(new_dir_btn)
     hdr.append(close_btn)
     root.append(hdr)
@@ -1060,6 +1138,43 @@ def open_files_dialog(app):
             wire_tap(ren_btn, ask_rename)
             wire_tap(del_btn, do_delete)
             row.append(open_btn)
+            if not item['is_dir']:
+                snaps = list_file_history(item['rel'])
+                if snaps:
+                    hist_btn = Gtk.Button(label='History (%d)' % len(snaps))
+
+                    def show_history(_, it=item, versions=snaps):
+                        c2 = list_box.get_first_child()
+                        while c2:
+                            n2 = c2.get_next_sibling()
+                            list_box.remove(c2)
+                            c2 = n2
+                        title_lbl.set_text('Previous versions: ' + it['name'])
+                        status.set_text('Tap any earlier version to open a copy (your latest file stays safe).')
+                        back_btn = Gtk.Button(label='← Back to folder')
+                        wire_tap(back_btn, lambda *_: render())
+                        list_box.append(back_btn)
+                        for v in versions:
+                            vwhen = datetime.datetime.fromtimestamp(v['mtime']).strftime('%b %d %H:%M:%S')
+                            vb = Gtk.Button(label='↺  %s   (%s)' % (vwhen, _fmt_size(v['size'])), css_classes=['primary'])
+
+                            def do_restore(_, snap=v, orig=it):
+                                try:
+                                    restored = restore_history_version(snap['path'], orig['rel'])
+                                    target = file_app_for(restored)
+                                    if target in ('Krita', '3D Home', 'Blender'):
+                                        request_open_file(restored, target)
+                                        status.set_text('Opened earlier version in %s…' % target)
+                                        GLib.timeout_add(600, lambda: (win.destroy(), False)[1])
+                                    else:
+                                        status.set_text('Restored copy: %s' % os.path.basename(restored))
+                                        render()
+                                except (OSError, ValueError) as exc:
+                                    status.set_text('Could not restore: %s' % exc)
+                            wire_tap(vb, do_restore)
+                            list_box.append(vb)
+                    wire_tap(hist_btn, show_history)
+                    row.append(hist_btn)
             row.append(ren_btn)
             row.append(del_btn)
             list_box.append(row)
@@ -1085,7 +1200,17 @@ def open_files_dialog(app):
         except (OSError, ValueError) as exc:
             status.set_text('Error: %s' % exc)
 
+    def on_new_art(*_):
+        try:
+            dst, target = create_timestamped_art(cur_rel[0] or 'Drawing')
+            request_open_file(dst, target)
+            status.set_text('Created %s in %s…' % (os.path.basename(dst), target))
+            GLib.timeout_add(600, lambda: (win.destroy(), False)[1])
+        except (OSError, ValueError) as exc:
+            status.set_text('Could not create file: %s' % exc)
+
     wire_tap(up_btn, lambda *_: (cur_rel.__setitem__(0, os.path.dirname(cur_rel[0])), render()))
+    wire_tap(new_art_btn, on_new_art)
     wire_tap(new_dir_btn, lambda *_: (pending_action.__setitem__(0, ('newdir', None)), input_entry.set_text(''), input_box.set_visible(True), input_entry.grab_focus()))
     wire_tap(input_ok, submit_input)
     input_entry.connect('activate', submit_input)

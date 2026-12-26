@@ -23,7 +23,7 @@ for app in com.sweethome3d.Sweethome3d org.blender.Blender; do
 done
 check 'Blender on X11 (dock can raise it)' sh -c "flatpak override --show org.blender.Blender | grep -q '!wayland'"
 check 'MIME cache (Krita save dialog)' test -s /usr/share/mime/mime.cache
-check 'Krita 2 GB defaults' sh -c "grep -q '^AutoSaveInterval=300$' /etc/xdg/kritarc && grep -q '^memoryHardLimitPercent=' /etc/xdg/kritarc"
+check 'Krita 2 GB defaults' sh -c "grep -q '^AutoSaveInterval=60$' /etc/xdg/kritarc && grep -q '^CreateBackupFile=true$' /etc/xdg/kritarc && grep -q '^memoryHardLimitPercent=' /etc/xdg/kritarc"
 check 'No web browser escape' sh -c "! command -v firefox >/dev/null 2>&1 && test -f /usr/share/applications/artkit-noop.desktop && grep -q 'artkit-noop.desktop' /etc/xdg/mimeapps.list"
 check 'Coredump storms disabled' grep -q '^Storage=none$' /etc/systemd/coredump.conf.d/kiosk.conf
 check 'Sweet Home 3D Java options' sh -c "flatpak override --show com.sweethome3d.Sweethome3d | grep -q 'Xmx700m'"

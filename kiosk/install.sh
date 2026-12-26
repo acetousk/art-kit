@@ -234,13 +234,17 @@ PY_SO=$(rpm -qla 'krita*' | grep -E 'kritapykrita\.so$' | paste -sd:)
 [ -n "$PY_SO" ] || { echo "ERROR: kritapykrita.so not found; check Krita's Python plugin by hand." >&2; exit 1; }
 echo "%_netsharedpath $PY_SO" > /etc/rpm/macros.kiosk
 echo "$PY_SO" | tr : '\n' | xargs rm -f
-# Krita defaults for 2 GB RAM + palm rejection + large touch-friendly toolbox icons + default save folder.
+# Krita defaults for 2 GB RAM + 60s autosave + local backup versions + palm rejection + large toolbox icons.
 cat > /etc/xdg/kritarc <<EOF
 imageWidthDef=1920
 imageHeightDef=1200
 imageResolutionDef=150
 undoStackLimit=30
-AutoSaveInterval=300
+AutoSaveInterval=60
+CreateBackupFile=true
+backupfilelocation=0
+numberofbackupfiles=10
+autosavefileshidden=false
 disableTouchOnCanvas=true
 ToolBoxIconSize=32
 memoryHardLimitPercent=35
@@ -276,11 +280,14 @@ Storage=none
 ProcessSizeMax=0
 EOF
 if [ -f "/home/$KID/.config/kritarc" ]; then
-  if grep -q '^disableTouchOnCanvas=' "/home/$KID/.config/kritarc"; then
-    runuser -u "$KID" -- sed -i 's/^disableTouchOnCanvas=.*/disableTouchOnCanvas=true/' "/home/$KID/.config/kritarc"
-  else
-    runuser -u "$KID" -- sh -c 'printf "\ndisableTouchOnCanvas=true\n" >> "$1"' _ "/home/$KID/.config/kritarc"
-  fi
+  for kv in "disableTouchOnCanvas=true" "AutoSaveInterval=60" "CreateBackupFile=true" "backupfilelocation=0" "numberofbackupfiles=10" "autosavefileshidden=false"; do
+    k="${kv%%=*}"
+    if grep -q "^$k=" "/home/$KID/.config/kritarc"; then
+      runuser -u "$KID" -- sed -i "s/^$k=.*/$kv/" "/home/$KID/.config/kritarc"
+    else
+      runuser -u "$KID" -- sh -c 'printf "\n%s\n" "$1" >> "$2"' _ "$kv" "/home/$KID/.config/kritarc"
+    fi
+  done
 fi
 
 # 7. No network for the kid user. Root, Tailscale, and the admin keep network.
@@ -359,16 +366,43 @@ UI_SCALE=1.0
 [ "${HIDPI_W:-0}" -ge 2200 ] && UI_SCALE=2.0
 # Sweet Home 3D: smaller Java heap, no OpenGL for 2D (OpenGL left black, frozen areas on weak GPUs), HiDPI scale.
 flatpak override --system com.sweethome3d.Sweethome3d --env="_JAVA_OPTIONS=-Xmx700m -XX:+UseSerialGC -Dsun.java2d.opengl=false -Dsun.java2d.uiScale=$UI_SCALE"
-# Blender: save the kid's preferences (no Quick Setup or splash, 3-button mouse emulation for pen, readable UI scale).
+# Blender: save the kid's preferences (no Quick Setup or splash, 3-button mouse emulation for pen, 1-min autosave into ~/Art/Blender/.autosave, 5 save versions).
 BV=$(LC_ALL=C flatpak info org.blender.Blender | awk '$1 == "Version:" { split($2, v, "."); print v[1] "." v[2] }')   # e.g. 4.5
 if [ -n "$BV" ]; then
+  runuser -u "$KID" -- mkdir -p "/home/$KID/Art/Blender/.autosave"
   KRUN=$(mktemp -d)
   chown "$KID:$KID" "$KRUN" && chmod 700 "$KRUN"
   (cd / && runuser -u "$KID" -- env -u DBUS_SESSION_BUS_ADDRESS -u DISPLAY -u WAYLAND_DISPLAY \
     HOME="/home/$KID" XDG_RUNTIME_DIR="$KRUN" flatpak run org.blender.Blender -b --factory-startup --python-expr \
-    "import bpy; p = bpy.context.preferences; p.view.show_splash = False; p.view.ui_scale = $UI_SCALE; p.inputs.use_mouse_emulate_3_button = True; bpy.ops.wm.save_userpref()") \
+    "import bpy; p = bpy.context.preferences; p.view.show_splash = False; p.view.ui_scale = $UI_SCALE; p.inputs.use_mouse_emulate_3_button = True; p.filepaths.use_auto_save_temporary_files = True; p.filepaths.auto_save_time = 1; p.filepaths.temporary_directory = '/home/$KID/Art/Blender/.autosave'; p.filepaths.save_version = 5; bpy.ops.wm.save_userpref(); bpy.ops.wm.save_as_mainfile(filepath='/home/$KID/Art/Blender/.blank-template.blend')") \
     || echo "WARNING: Blender default prefs skipped (non-fatal)."
+  if [ -f "/home/$KID/Art/Blender/.blank-template.blend" ]; then
+    install -D -m 644 "/home/$KID/Art/Blender/.blank-template.blend" /opt/art-kit/dock/blank.blend
+    rm -f "/home/$KID/Art/Blender/.blank-template.blend"
+  fi
   rm -rf "$KRUN"
+fi
+
+# Build pure-white 1920x1200 Krita blank template so krita-open auto-creates timestamped canvases.
+if [ -f /usr/share/krita/templates/texture/.source/Texture2048x20488bitsrgb.kra ]; then
+  mkdir -p /opt/art-kit/dock
+  python3 -c '
+import re, zipfile
+src = "/usr/share/krita/templates/texture/.source/Texture2048x20488bitsrgb.kra"
+dst = "/opt/art-kit/dock/blank.kra"
+with zipfile.ZipFile(src, "r") as zin, zipfile.ZipFile(dst, "w") as zout:
+    for info in zin.infolist():
+        data = zin.read(info.filename)
+        if info.filename == "maindoc.xml":
+            txt = data.decode("utf-8")
+            txt = re.sub(r"width=\"\d+\"", "width=\"1920\"", txt)
+            txt = re.sub(r"height=\"\d+\"", "height=\"1200\"", txt)
+            data = txt.encode("utf-8")
+        elif info.filename.endswith("layer3.defaultpixel"):
+            data = b"\xff\xff\xff\xff"
+        comp = zipfile.ZIP_STORED if info.filename == "mimetype" else zipfile.ZIP_DEFLATED
+        zout.writestr(info.filename, data, compress_type=comp)
+' && chmod 644 /opt/art-kit/dock/blank.kra || true
 fi
 
 # 13. Dock at the bottom edge: Krita, Sweet Home 3D, Blender, Library, Wi-Fi, Report, battery, backup state, Power.
@@ -377,6 +411,7 @@ step 13 "Kiosk dock, Wi-Fi polkit, telemetry and report shippers"
 install -D -m 755 "$(dirname "$0")/dock/kiosk-dock.py" /opt/art-kit/dock/kiosk-dock.py
 install -D -m 644 "$(dirname "$0")/dock/telemetry.py" /opt/art-kit/dock/telemetry.py
 install -D -m 755 "$(dirname "$0")/dock/krita-open" /opt/art-kit/dock/krita-open
+install -D -m 755 "$(dirname "$0")/dock/blender-open" /opt/art-kit/dock/blender-open
 install -D -m 755 "$(dirname "$0")/art-kit-telemetry.py" /usr/local/sbin/art-kit-telemetry
 install -D -m 755 "$(dirname "$0")/art-kit-reporter.py" /usr/local/sbin/art-kit-reporter
 MON=$(grep -l '^connected' /sys/class/drm/card*-*/status 2>/dev/null | head -n 1 | cut -d/ -f5 | cut -d- -f2- || true)
