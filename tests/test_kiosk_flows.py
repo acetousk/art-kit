@@ -474,6 +474,40 @@ class TestProblemReporterFlows(unittest.TestCase):
         self.assertTrue(os.path.isdir(os.path.join(self.tmp.name, 'Art', 'Nature and Landscapes')))
         self.assertEqual(launched[0][0], 'krita')
 
+    def test_split_view_uses_currently_open_app_not_stale_blender(self):
+        # Even if current_art was previously Blender (now closed), Split View must pick the open app.
+        dock.current_art[0] = dock.APPS[2]  # stale Blender
+        dock.split_on[0] = False
+
+        # 1. Focused Sweet Home 3D wins even with stale Blender in current_art.
+        with mock.patch.object(dock, 'front_class', return_value='com-eteks-sweethome3d-sweethome3d'), \
+             mock.patch.object(dock, 'app_is_open', side_effect=lambda a: a is dock.APPS[1]):
+            self.assertIs(dock.resolve_split_art_app(), dock.APPS[1])
+
+        # 2. Focused Library while Krita is open in background -> picks Krita, never Blender.
+        with mock.patch.object(dock, 'front_class', return_value='library-app.py'), \
+             mock.patch.object(dock, 'app_is_open', side_effect=lambda a: a in (dock.APPS[0], dock.LIB_APP)):
+            self.assertIs(dock.resolve_split_art_app(), dock.APPS[0])
+
+        # 3. Focused Library while Sweet Home 3D is open -> picks 3D Home, never Blender.
+        with mock.patch.object(dock, 'front_class', return_value='library-app.py'), \
+             mock.patch.object(dock, 'app_is_open', side_effect=lambda a: a in (dock.APPS[1], dock.LIB_APP)):
+            self.assertIs(dock.resolve_split_art_app(), dock.APPS[1])
+
+        # 4. If Blender actually IS focused/open -> Split View works for Blender too.
+        with mock.patch.object(dock, 'front_class', return_value='blender'), \
+             mock.patch.object(dock, 'app_is_open', side_effect=lambda a: a is dock.APPS[2]):
+            self.assertIs(dock.resolve_split_art_app(), dock.APPS[2])
+
+        # 5. Blocked memory launch of Blender does NOT corrupt current_art (stays Krita).
+        dock.current_art[0] = dock.APPS[0]
+        with mock.patch.object(dock, 'app_is_open', side_effect=lambda a: a is dock.APPS[0]), \
+             mock.patch.object(dock, 'mem_status', return_value={'total': 3800, 'avail': 400, 'swap_total': 4000, 'swap_used': 500}), \
+             mock.patch.object(dock, 'launch_dialog') as mock_dlg:
+            dock.show(object(), dock.APPS[2])  # tap Blender while low RAM
+        mock_dlg.assert_called_once_with('--memory', 'Blender')
+        self.assertIs(dock.current_art[0], dock.APPS[0])
+
 
 if __name__ == '__main__':
     unittest.main()

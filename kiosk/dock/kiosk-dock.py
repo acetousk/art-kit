@@ -286,16 +286,46 @@ def raise_app(wmclass, maximize_new=False):
     return (dlgs or mains)[0]
 
 
+def app_is_open(app):
+    """True if app's systemd unit is active or it has any visible managed window."""
+    return running(app[1]) or bool(windows(app[2]))
+
+
+def resolve_split_art_app():
+    """Pick the currently active/open art app for Split View instead of launching a closed one.
+
+    Priority:
+      1. Art app currently focused (front_class()).
+      2. current_art[0] if it is actually open.
+      3. Any other art app that is currently open (Krita, 3D Home, Blender).
+      4. Fallback to Krita (APPS[0]) only if no art app is open at all.
+    """
+    art_apps = [a for a in APPS if a[1] in HEAVY]
+    front = front_class()
+    if front:
+        for a in art_apps:
+            if re.search(a[2], front):
+                return a
+    cur = current_art[0]
+    if cur in art_apps and app_is_open(cur):
+        return cur
+    for a in art_apps:
+        if app_is_open(a):
+            return a
+    return APPS[0]
+
+
 def apply_split():
-    """Place Library on the left 36% and the current art app on the right 64%."""
+    """Place Library on the left 36% and the currently open art app on the right 64%."""
     if not split_on[0]:
         return
-    art = current_art[0]
-    if not running(LIB_APP[1]):
+    art = resolve_split_art_app()
+    current_art[0] = art
+    if not app_is_open(LIB_APP):
         start(LIB_APP)
     else:
         raise_app(LIB_APP[2])
-    if not running(art[1]):
+    if not app_is_open(art):
         start(art)
     else:
         raise_app(art[2])
@@ -360,12 +390,12 @@ def show(button, app):
     prev = current_art[0][0]
     if app is LIB_APP and button is not None:
         split_on[0] = False
-    elif app[1] in HEAVY:
-        current_art[0] = app
     if app is not APPS[0]:
         drop(KRITA_FILE)
     switching[0] = None
-    if running(app[1]):
+    if app_is_open(app):
+        if app[1] in HEAVY:
+            current_art[0] = app
         opening[0] = None
         if split_on[0] and app[1] in HEAVY:
             apply_split()
@@ -374,7 +404,7 @@ def show(button, app):
         telemetry.emit('dock', 'switch', attrs={'from': prev, 'to': app[0], 'running': True, 'split': split_on[0]},
                        duration_ms=(time.monotonic() - t0) * 1000, code='A01' if button is not None else None)
         return
-    others_running = [a for a in APPS if a is not app and running(a[1])]
+    others_running = [a for a in APPS if a is not app and app_is_open(a)]
     ms = mem_status()
     ok, reason = can_launch_app(app[4], len(others_running), ms=ms)
     if not ok and button is not None:
@@ -383,13 +413,17 @@ def show(button, app):
                               'reason': reason}, code='E04')
         launch_dialog('--memory', app[0])
         return
+    if app[1] in HEAVY:
+        current_art[0] = app
     telemetry.emit('dock', 'switch', attrs={'from': prev, 'to': app[0], 'running': False, 'split': split_on[0]},
                    duration_ms=(time.monotonic() - t0) * 1000, code='A01' if button is not None else None)
     start(app)
 
 
 def toggle_split(button=None):
-    """Show or hide the Library guide side-by-side with the active art app."""
+    """Show or hide the Library guide side-by-side with whichever art app is currently open."""
+    if not split_on[0]:
+        current_art[0] = resolve_split_art_app()
     split_on[0] = not split_on[0]
     telemetry.emit('dock', 'split_toggle', attrs={'split': split_on[0], 'art_app': current_art[0][0]}, code='A12')
     if split_on[0]:
@@ -429,13 +463,24 @@ def on_request(monitor, f, other, event):
     app_name = req.get('app', 'Krita')
     telemetry.emit('dock', 'open_file_request', attrs={'app': app_name, 'ext': os.path.splitext(fpath)[1].lower()}, code='A11')
     if app_name == '3D Home' and fpath:
-        subprocess.Popen(['flatpak', 'run', 'com.sweethome3d.Sweethome3d', fpath])
-        raise_app(APPS[1][2])
+        current_art[0] = APPS[1]
+        if running(APPS[1][1]):
+            subprocess.Popen(['flatpak', 'run', 'com.sweethome3d.Sweethome3d', fpath])
+            raise_app(APPS[1][2])
+        else:
+            subprocess.Popen(['systemd-run', '--user', '--quiet', '--collect', '--unit=' + APPS[1][1],
+                              'flatpak', 'run', 'com.sweethome3d.Sweethome3d', fpath])
     elif app_name == 'Blender' and fpath:
-        subprocess.Popen(['flatpak', 'run', 'org.blender.Blender', fpath])
-        raise_app(APPS[2][2])
+        current_art[0] = APPS[2]
+        if running(APPS[2][1]):
+            subprocess.Popen(['flatpak', 'run', 'org.blender.Blender', fpath])
+            raise_app(APPS[2][2])
+        else:
+            subprocess.Popen(['systemd-run', '--user', '--quiet', '--collect', '--unit=' + APPS[2][1],
+                              'flatpak', 'run', 'org.blender.Blender', fpath])
     else:
         krita = APPS[0]
+        current_art[0] = krita
         if state(krita[1]) == 'active':
             subprocess.Popen(['/opt/art-kit/dock/krita-open', fpath], env=dict(os.environ, QT_QPA_PLATFORM='xcb'))
             raise_app(krita[2])
@@ -493,6 +538,11 @@ def mark(buttons):
     """Update dock running/front indicators. Under labwc, never fight user window drags or titlebars."""
     front = front_class()
     active = (xdo('getactivewindow') or [None])[0]
+    if front:
+        for a in APPS:
+            if a[1] in HEAVY and re.search(a[2], front):
+                current_art[0] = a
+                break
     for b, app in buttons:
         label, unit, wmclass = app[:3]
         if not is_labwc():
