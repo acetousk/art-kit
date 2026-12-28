@@ -79,6 +79,11 @@ dnf config-manager addrepo --overwrite --from-repofile=https://pkg.surfacelinux.
 dnf install -y --allowerasing kernel-surface iptsd libwacom-surface kernel-surface-default-watchdog
 dnf install -y surface-secureboot
 systemctl enable linux-surface-default-watchdog.path
+# Pen and touch need the Surface kernel. Keep updates from adding a newer Fedora kernel that then boots first.
+mkdir -p /etc/dnf/libdnf5.conf.d
+printf '[main]\nexcludepkgs=kernel,kernel-core,kernel-modules,kernel-modules-*\n' > /etc/dnf/libdnf5.conf.d/90-artkit-surface-kernel.conf
+SK=$(ls -1 /boot/vmlinuz-*surface* 2>/dev/null | sort -V | tail -n 1)
+[ -z "$SK" ] || grubby --set-default "$SK"
 # Enable palm rejection while drawing with the Surface Pen.
 if [ -f /etc/iptsd.conf ]; then
   sed -i -E 's/^[#[:space:]]*DisableOnPalm[[:space:]]*=.*/DisableOnPalm = true/; s/^[#[:space:]]*DisableOnStylus[[:space:]]*=.*/DisableOnStylus = true/' /etc/iptsd.conf

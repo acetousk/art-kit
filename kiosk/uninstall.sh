@@ -58,7 +58,7 @@ rm -f /etc/systemd/system/art-kit-daily.timer /etc/systemd/system/art-kit-daily.
   /etc/systemd/system/art-kit-telemetry.timer /etc/systemd/system/art-kit-telemetry.service /usr/local/sbin/art-kit-telemetry \
   /etc/systemd/system/art-kit-reporter.path /etc/systemd/system/art-kit-reporter.timer /etc/systemd/system/art-kit-reporter.service /usr/local/sbin/art-kit-reporter
 rm -rf /var/spool/art-kit
-rm -f /etc/dnf/automatic.conf
+rm -f /etc/dnf/automatic.conf /etc/dnf/libdnf5.conf.d/90-artkit-surface-kernel.conf
 systemctl daemon-reload >/dev/null 2>&1 || true
 swapoff /var/swapfile >/dev/null 2>&1 || true
 rm -f /var/swapfile

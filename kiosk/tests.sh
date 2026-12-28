@@ -12,6 +12,10 @@ check 'Kiosk session assigned' grep -q '^Session=krita-kiosk$' "/var/lib/Account
 check 'Kid firewall rule loaded' sh -c "nft list ruleset | grep -Eq 'skuid (\"?$KID\"?|$(id -u "$KID")) drop'"
 check 'Kid has no network (the admin has)' sh -c "runuser -u '$ADMIN' -- curl -fsSI -m 8 https://fedoraproject.org >/dev/null &&
   ! runuser -u '$KID' -- curl -fsSI -m 8 https://fedoraproject.org >/dev/null 2>&1"
+if [ "$SURFACE" = yes ]; then
+check 'Surface kernel runs and boots next' sh -c "uname -r | grep -q surface && grubby --default-kernel | grep -q surface"
+check 'Pen and touch driver runs' sh -c "systemctl list-units --state=running --no-legend 'iptsd@*' | grep -q ."
+fi
 check 'USB storage blocked' sh -c "grep -q 'install usb-storage /bin/false' /etc/modprobe.d/kiosk-usb.conf && grep -q 'install uas /bin/false' /etc/modprobe.d/kiosk-usb.conf"
 check 'Krita Python removed' sh -c "! find /usr -name kritapykrita.so -print -quit 2>/dev/null | grep -q ."
 for app in com.sweethome3d.Sweethome3d org.blender.Blender; do

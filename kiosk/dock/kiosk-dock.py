@@ -1275,7 +1275,7 @@ def open_files_dialog(app):
 def open_report_dialog(app):
     """Simple problem report dialog that saves a reproducible report to the spool."""
     telemetry.emit('dock', 'report_open', code='A03')
-    win = _dialog_win(app, 'Report a problem', 700, 580)
+    win = _dialog_win(app, 'Report a problem', 700, 700)
     root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, css_classes=['kiosk-dialog'])
     hdr = Gtk.Box(spacing=10)
     hdr.append(Gtk.Label(label='Report a problem', xalign=0, hexpand=True, css_classes=['heading']))
@@ -1307,7 +1307,7 @@ def open_report_dialog(app):
     root.append(Gtk.Label(label='Tell us what happened (app info and recent events attach automatically):',
                           xalign=0, wrap=True, css_classes=['muted']))
     tv = Gtk.TextView(wrap_mode=Gtk.WrapMode.WORD_CHAR, vexpand=True, hexpand=True)
-    scroll = Gtk.ScrolledWindow(vexpand=True, hexpand=True)
+    scroll = Gtk.ScrolledWindow(vexpand=True, hexpand=True, min_content_height=200)
     scroll.set_child(tv)
     root.append(scroll)
 
