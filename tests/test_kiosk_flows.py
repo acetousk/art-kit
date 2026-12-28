@@ -85,6 +85,69 @@ class TestGeometryFlows(unittest.TestCase):
         emit_mock.assert_called_once()
 
 
+class TestSplitFollowsOpenApp(unittest.TestCase):
+    """GF-03: split uses whatever app is open, and never starts a different one."""
+
+    KRITA, HOME, BLENDER, LIB = dock.APPS
+
+    def setUp(self):
+        dock.split_on[0], dock.opening[0], dock.current_art[0] = False, None, self.BLENDER  # stale: Blender is closed
+
+    tearDown = setUp
+
+    def split(self, stack, dialogs=(), tap=None):
+        """Run with open windows given as classes, bottom to top. Returns (raised classes, started apps)."""
+        ids = {hex(i + 1): c for i, c in enumerate(stack)}
+        raised, started = [], []
+        is_open = lambda rx: [w for w, c in ids.items() if dock.re.search(rx, c)]
+        with mock.patch.object(dock, 'xdo', lambda *a: list(ids)[-1:]), \
+             mock.patch.object(dock, 'win_class', lambda w: ids[w]), \
+             mock.patch.object(dock, 'is_dialog', lambda w: ids[w] in dialogs), \
+             mock.patch.object(dock, 'windows', is_open), \
+             mock.patch.object(dock, 'running', lambda unit: any(a[1] == unit and is_open(a[2]) for a in dock.APPS)), \
+             mock.patch.object(dock, 'raise_app', lambda rx, **kw: (raised.append(rx), is_open(rx))[1]), \
+             mock.patch.object(dock, 'start', lambda a: started.append(a[0])), \
+             mock.patch.object(dock, 'launch_dialog'), mock.patch.object(dock.telemetry, 'emit'), \
+             mock.patch.object(dock, 'can_launch_app', lambda *a, **kw: (False, 'low')), \
+             mock.patch.object(dock.subprocess, 'run', lambda *a, **kw: types.SimpleNamespace(stdout=', '.join(ids))):
+            (tap or dock.toggle_split)()
+        return raised, started
+
+    def test_split_uses_front_app_not_last_tapped(self):
+        for cls, app in (('krita', self.KRITA), ('com-eteks-sweethome3d-sweethome3d', self.HOME),
+                         ('blender', self.BLENDER)):
+            self.setUp()
+            raised, started = self.split(['library-app', cls])
+            self.assertEqual((raised, started), ([self.LIB[2], app[2]], []))
+
+    def test_split_works_for_app_without_dock_button(self):
+        raised, started = self.split(['library-app', 'krita', 'org.inkscape.inkscape'])
+        self.assertRegex('org.inkscape.inkscape', raised[-1])
+        self.assertEqual(started, [])
+
+    def test_split_from_library_or_dialog_uses_app_below(self):
+        self.assertEqual(self.split(['blender', 'krita', 'library-app'])[0][-1], self.KRITA[2])
+        self.setUp()
+        self.assertEqual(self.split(['krita', 'prompt'], dialogs=('prompt',))[0][-1], self.KRITA[2])
+
+    def test_split_with_no_app_open_starts_only_library(self):
+        self.assertEqual(self.split([])[1], ['Library'])
+
+    def test_exit_split_with_app_closed_shows_library(self):
+        dock.split_on[0] = True
+        self.assertEqual(self.split(['library-app'])[0][-1], self.LIB[2])
+
+    def test_memory_blocked_app_does_not_become_current(self):
+        dock.current_art[0] = self.KRITA
+        self.split(['krita'], tap=lambda: dock.show(object(), self.BLENDER))
+        self.assertIs(dock.current_art[0], self.KRITA)
+
+    def test_app_that_comes_to_front_takes_the_right_side(self):
+        dock.split_on[0] = True
+        raised, _ = self.split(['library-app', 'krita'], tap=lambda: dock.follow_front('krita', '0x2'))
+        self.assertEqual((raised, dock.current_art[0]), ([self.KRITA[2]], self.KRITA))
+
+
 class TestWifiParserFlows(unittest.TestCase):
     """GF-06, BF-01: nmcli Wi-Fi scan parsing, escaping, deduplication, and sorting."""
 

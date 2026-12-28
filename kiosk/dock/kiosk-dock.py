@@ -287,7 +287,7 @@ def raise_app(wmclass, maximize_new=False):
 
 
 def apply_split():
-    """Place Library on the left 36% and the current art app on the right 64%."""
+    """Place Library on the left 36% and the current app on the right 64%. Never starts the current app."""
     if not split_on[0]:
         return
     art = current_art[0]
@@ -295,10 +295,7 @@ def apply_split():
         start(LIB_APP)
     else:
         raise_app(LIB_APP[2])
-    if not running(art[1]):
-        start(art)
-    else:
-        raise_app(art[2])
+    raise_app(art[2])
 
 
 def state(unit):
@@ -360,13 +357,13 @@ def show(button, app):
     prev = current_art[0][0]
     if app is LIB_APP and button is not None:
         split_on[0] = False
-    elif app[1] in HEAVY:
-        current_art[0] = app
     if app is not APPS[0]:
         drop(KRITA_FILE)
     switching[0] = None
     if running(app[1]):
         opening[0] = None
+        if app[1] in HEAVY:
+            current_art[0] = app
         if split_on[0] and app[1] in HEAVY:
             apply_split()
         else:
@@ -385,17 +382,21 @@ def show(button, app):
         return
     telemetry.emit('dock', 'switch', attrs={'from': prev, 'to': app[0], 'running': False, 'split': split_on[0]},
                    duration_ms=(time.monotonic() - t0) * 1000, code='A01' if button is not None else None)
+    if app[1] in HEAVY:  # only after the memory check: a blocked app never opened
+        current_art[0] = app
     start(app)
 
 
 def toggle_split(button=None):
-    """Show or hide the Library guide side-by-side with the active art app."""
+    """Show or hide the Library guide side-by-side with whatever app is open now."""
     split_on[0] = not split_on[0]
+    if split_on[0]:
+        current_art[0] = open_app() or current_art[0]
     telemetry.emit('dock', 'split_toggle', attrs={'split': split_on[0], 'art_app': current_art[0][0]}, code='A12')
     if split_on[0]:
         apply_split()
-    else:
-        raise_app(current_art[0][2], maximize_new=True)
+    elif not raise_app(current_art[0][2], maximize_new=True):
+        raise_app(LIB_APP[2], maximize_new=True)
 
 
 def drop(path):
@@ -480,19 +481,52 @@ def dock_state_snapshot():
     }
 
 
-def front_class():
-    active = (xdo('getactivewindow') or [None])[0]
-    if not active:
-        return ''
-    out = subprocess.run(['xprop', '-id', active, 'WM_CLASS'], capture_output=True, text=True).stdout
+def win_class(win):
+    out = subprocess.run(['xprop', '-id', win, 'WM_CLASS'], capture_output=True, text=True).stdout
     m = re.findall(r'"([^"]+)"', out)
     return (m[-1] if m else '').lower()
+
+
+def front_class():
+    active = (xdo('getactivewindow') or [None])[0]
+    return win_class(active) if active else ''
+
+
+def app_for_class(cls):
+    """The app that owns a window class. Apps without a dock button work too. None for Library and Art Kit itself."""
+    if not cls or cls.startswith('org.artkit') or re.search(LIB_APP[2], cls):
+        return None
+    for app in APPS:
+        if re.search(app[2], cls):
+            return app
+    return (cls, '', '^' + re.escape(cls) + '$', None, 0)
+
+
+def open_app():
+    """The app to show beside the Library: the front one, else the next window down the stack. None if none is open."""
+    stack = subprocess.run(['xprop', '-root', '_NET_CLIENT_LIST_STACKING'], capture_output=True, text=True).stdout
+    for win in xdo('getactivewindow')[:1] + re.findall(r'0x[0-9a-f]+', stack)[::-1]:
+        app = app_for_class(win_class(win))
+        if app and not is_dialog(win) and windows(app[2]):
+            return app
+    return None
+
+
+def follow_front(front, active):
+    """Track the app in front, however it was opened, and give it the right side while split is on."""
+    app = app_for_class(front)
+    if not app or opening[0] or app[2] == current_art[0][2] or is_dialog(active):
+        return
+    current_art[0] = app
+    if split_on[0]:
+        raise_app(app[2])
 
 
 def mark(buttons):
     """Update dock running/front indicators. Under labwc, never fight user window drags or titlebars."""
     front = front_class()
     active = (xdo('getactivewindow') or [None])[0]
+    follow_front(front, active)
     for b, app in buttons:
         label, unit, wmclass = app[:3]
         if not is_labwc():

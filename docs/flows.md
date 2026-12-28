@@ -21,7 +21,7 @@ This document defines the user flows, failure modes, invariants, and telemetry c
 |---|---|---|---|
 | GF-01 | Boot into Krita | GDM autologins `$KID` into `krita-kiosk`; Krita fills the area above the dock (`0` px overlap). | `kiosk/tests.sh`, `tests/test_kiosk_flows.py` |
 | GF-02 | Switch app from dock | Tap Krita, Sweet Home 3D, Blender, or Library (finger or pen); app starts or raises without closing Library. | `tests/test_kiosk_flows.py` |
-| GF-03 | Guide split view | Tap `◫ Guide`; Library fits left 36% and active art app fits right 64%, both above the dock. Tap `Hide Guide` to restore full width. | `tests/test_kiosk_flows.py` |
+| GF-03 | Split view | Tap `◫ Split`; Library fits left 36% and the app that is open now (any app, with or without a dock button) fits right 64%, both above the dock. Split never starts an art app. Tap `Exit Split` to restore full width. | `tests/test_kiosk_flows.py` |
 | GF-04 | Open lesson/file in Krita | Click "Open in Krita" in Library; dock switches to Krita and opens the file via `request.json`. | `tests/test_kiosk_flows.py` |
 | GF-05 | Pen drawing with palm rejection | `iptsd` disables touch on palm/stylus (`DisableOnPalm=true`, `DisableOnStylus=true`); Krita sets `disableTouchOnCanvas=true`. | `kiosk/install.sh`, `kiosk/tests.sh` |
 | GF-06 | Connect to Wi-Fi | Tap `Wi-Fi` in dock; scan SSIDs asynchronously; tap open or WPA2 network, enter password if needed, connect via `nmcli`, status updates to `Wi-Fi ✓`. `$KID` remains offline via `nftables`. | `tests/test_kiosk_flows.py`, `kiosk/tests.sh` |
