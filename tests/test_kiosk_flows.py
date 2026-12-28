@@ -551,6 +551,15 @@ class TestProblemReporterFlows(unittest.TestCase):
         mock_dlg.assert_called_once_with('--memory', 'Blender')
         self.assertIs(dock.current_art[0], dock.APPS[0])
 
+    def test_fit_removes_titlebar_when_decorations_are_on(self):
+        dock.LOGICAL_H[0] = 912
+        out = types.SimpleNamespace(stdout='_MOTIF_WM_HINTS(_MOTIF_WM_HINTS) = 0x2, 0x0, 0x1, 0x0, 0x0')
+        with mock.patch.object(dock, 'xdo', side_effect=lambda *a: ['2736', '1824'] if a == ('getdisplaygeometry',) else []), \
+             mock.patch.object(dock.subprocess, 'run', return_value=out) as run, \
+             mock.patch.object(dock, 'geom', return_value=(0, 38, 2736, 1632)):
+            dock.fit('77')
+        self.assertTrue(any('-set' in c.args[0] for c in run.call_args_list))
+
     def test_scratch_is_an_art_app(self):
         self.assertEqual(dock.APPS[4][0], 'Scratch')
         self.assertEqual(dock.LIB_APP[0], 'Library')

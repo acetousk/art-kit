@@ -179,7 +179,7 @@ def fit(win, rect=None):
     tx, ty, tw, th = rect if rect else (0, 0, sw, sh - dock_px(sh))
     if not is_labwc():
         hints = subprocess.run(['xprop', '-id', win, '_MOTIF_WM_HINTS'], capture_output=True, text=True).stdout
-        if not re.search(r'(?:0x)?2,\s*(?:0x)?0,\s*(?:0x)?0', hints):
+        if not re.search(r'(?:0x)?2,\s*(?:0x)?0,\s*(?:0x)?0\b', hints):
             subprocess.run(['xprop', '-id', win, '-f', '_MOTIF_WM_HINTS', '32c', '-set', '_MOTIF_WM_HINTS', '2, 0, 0, 0, 0'])
             x = -10
     if abs(x - tx) > 2 or abs(y - ty) > 2 or abs(w - tw) > 2 or abs(h - th) > 2:

@@ -3,4 +3,4 @@
 W=$(xdotool getdisplaygeometry 2>/dev/null | cut -d' ' -f1)
 SCALE=1
 [ "${W:-0}" -ge 2200 ] && SCALE=2
-exec flatpak run org.turbowarp.TurboWarp --force-device-scale-factor=$SCALE "$@"
+exec flatpak run org.turbowarp.TurboWarp --ozone-platform=x11 --force-device-scale-factor=$SCALE "$@"
