@@ -18,15 +18,15 @@ Page 55: read the words focal point. Page 56, Figure 3.2 at the top: see how sim
 2. Pick the Straight Line Tool. Draw two horizontal lines across the page to make three bands.
 3. Pick the Freehand Brush Tool (B). In the Brush Presets docker, choose a hard round brush. Set size to 40.
 4. Band 1: click one single dot, away from the center.
-   You should see the eye go to that dot first.
+   You should see: the eye go to that dot first.
 5. Click nine more dots of the same size around the band. Look again.
-   You should see the first dot lose its power.
+   You should see: the first dot lose its power.
 6. Band 2: draw a straight line with the Straight Line Tool. Draw a wavy line with the Bezier Curve Tool.
 7. Under them, click seven dots in a row, with equal gaps.
-   You should see the eye join the dots into a line.
+   You should see: the eye join the dots into a line.
 8. Band 3: draw a thin line with brush size 6.
 9. Next to it, draw the same line with brush size 80.
-   You should see the thick line look like a shape.
+   You should see: the thick line look like a shape.
 10. Draw twelve thin lines close together in a block. See the block as one shape.
 11. Pick the Text Tool. Label the bands "point", "line", and "line becomes plane".
 12. Press Ctrl + S. Save as ~/Art/Design/002-point-line.kra.

@@ -33,6 +33,7 @@ fi
 
 # 2. Remove kiosk session, autologin, dconf locks, and dock.
 rm -f /etc/gdm/custom.conf "/var/lib/AccountsService/users/$KID"
+[ ! -f /etc/pam.d/gdm-password ] || sed -i "/pam_succeed_if\.so user = $KID quiet/d" /etc/pam.d/gdm-password
 rm -f /usr/share/wayland-sessions/krita-kiosk.desktop /usr/share/gnome-session/sessions/krita-kiosk.session
 rm -rf /etc/systemd/user/gnome-session@krita-kiosk.target.d
 rm -f /etc/systemd/user/krita-kiosk.service /etc/systemd/user/art-library.service /etc/systemd/user/art-dock.service
@@ -45,10 +46,12 @@ rm -rf /opt/art-kit/dock /opt/art-kit/app /usr/local/share/gnome-kiosk/window-co
 rm -f /etc/nftables/kiosk.nft
 [ ! -f /etc/sysconfig/nftables.conf ] || sed -i '\|kiosk\.nft|d' /etc/sysconfig/nftables.conf
 ! command -v nft >/dev/null 2>&1 || nft delete table inet kiosk >/dev/null 2>&1 || true
-rm -f /etc/rpm/macros.kiosk /etc/xdg/kritarc
+rm -f /etc/rpm/macros.kiosk /etc/xdg/kritarc /etc/xdg/mimeapps.list \
+  /usr/share/applications/artkit-noop.desktop /etc/systemd/coredump.conf.d/kiosk.conf
 if command -v flatpak >/dev/null 2>&1; then
   flatpak override --system --reset com.sweethome3d.Sweethome3d >/dev/null 2>&1 || true
   flatpak override --system --reset org.blender.Blender >/dev/null 2>&1 || true
+  flatpak override --system --reset org.turbowarp.TurboWarp >/dev/null 2>&1 || true
 fi
 systemctl disable --now art-kit-daily.timer dnf5-automatic.timer \
   art-kit-telemetry.timer art-kit-reporter.path art-kit-reporter.timer >/dev/null 2>&1 || true
@@ -56,7 +59,7 @@ rm -f /etc/systemd/system/art-kit-daily.timer /etc/systemd/system/art-kit-daily.
   /etc/systemd/system/art-kit-telemetry.timer /etc/systemd/system/art-kit-telemetry.service /usr/local/sbin/art-kit-telemetry \
   /etc/systemd/system/art-kit-reporter.path /etc/systemd/system/art-kit-reporter.timer /etc/systemd/system/art-kit-reporter.service /usr/local/sbin/art-kit-reporter
 rm -rf /var/spool/art-kit
-rm -f /etc/dnf/automatic.conf
+rm -f /etc/dnf/automatic.conf /etc/dnf/libdnf5.conf.d/90-artkit-surface-kernel.conf
 systemctl daemon-reload >/dev/null 2>&1 || true
 swapoff /var/swapfile >/dev/null 2>&1 || true
 rm -f /var/swapfile

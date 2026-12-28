@@ -12,9 +12,13 @@ check 'Kiosk session assigned' grep -q '^Session=krita-kiosk$' "/var/lib/Account
 check 'Kid firewall rule loaded' sh -c "nft list ruleset | grep -Eq 'skuid (\"?$KID\"?|$(id -u "$KID")) drop'"
 check 'Kid has no network (the admin has)' sh -c "runuser -u '$ADMIN' -- curl -fsSI -m 8 https://fedoraproject.org >/dev/null &&
   ! runuser -u '$KID' -- curl -fsSI -m 8 https://fedoraproject.org >/dev/null 2>&1"
+if [ "$SURFACE" = yes ]; then
+check 'Surface kernel runs and boots next' sh -c "uname -r | grep -q surface && grubby --default-kernel | grep -q surface"
+check 'Pen and touch driver runs' sh -c "systemctl list-units --state=running --no-legend 'iptsd@*' | grep -q ."
+fi
 check 'USB storage blocked' sh -c "grep -q 'install usb-storage /bin/false' /etc/modprobe.d/kiosk-usb.conf && grep -q 'install uas /bin/false' /etc/modprobe.d/kiosk-usb.conf"
 check 'Krita Python removed' sh -c "! find /usr -name kritapykrita.so -print -quit 2>/dev/null | grep -q ."
-for app in com.sweethome3d.Sweethome3d org.blender.Blender; do
+for app in com.sweethome3d.Sweethome3d org.blender.Blender org.turbowarp.TurboWarp; do
   if flatpak override --show "$app" 2>/dev/null | grep -q 'shared=!network;' &&
      flatpak override --show "$app" 2>/dev/null | grep -q "/home/$KID/Art" &&
      flatpak override --show "$app" 2>/dev/null | grep -Eq "^filesystems=(.*;)?/var/lib/art-kit/Library:ro(;|$)"; then
@@ -23,7 +27,9 @@ for app in com.sweethome3d.Sweethome3d org.blender.Blender; do
 done
 check 'Blender on X11 (dock can raise it)' sh -c "flatpak override --show org.blender.Blender | grep -q '!wayland'"
 check 'MIME cache (Krita save dialog)' test -s /usr/share/mime/mime.cache
-check 'Krita 2 GB defaults' grep -q '^AutoSaveInterval=300$' /etc/xdg/kritarc
+check 'Krita 2 GB defaults' sh -c "grep -q '^AutoSaveInterval=60$' /etc/xdg/kritarc && grep -q '^CreateBackupFile=true$' /etc/xdg/kritarc && grep -q '^memoryHardLimitPercent=' /etc/xdg/kritarc"
+check 'No web browser escape' sh -c "! command -v firefox >/dev/null 2>&1 && test -f /usr/share/applications/artkit-noop.desktop && grep -q 'artkit-noop.desktop' /etc/xdg/mimeapps.list"
+check 'Coredump storms disabled' grep -q '^Storage=none$' /etc/systemd/coredump.conf.d/kiosk.conf
 check 'Sweet Home 3D Java options' sh -c "flatpak override --show com.sweethome3d.Sweethome3d | grep -q 'Xmx700m'"
 BV=$(LC_ALL=C flatpak info org.blender.Blender | awk '$1 == "Version:" { split($2, v, "."); print v[1] "." v[2] }')
 check 'Blender preferences (no Quick Setup)' test -f "/home/$KID/.var/app/org.blender.Blender/config/blender/$BV/config/userpref.blend"

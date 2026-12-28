@@ -20,7 +20,7 @@ Page 14: read Proposition 13. Page 35, Plate IV: see the lotus drawn as flat pat
 4. Simplify it. Cut the outline to five to seven strong curves. Remove every small bump.
 5. Add the center vein and four side veins as thin lines.
 6. Fill the leaf with one flat color. Fill the veins with a lighter color.
-   You should see a flat motif, not a copy.
+   You should see: a flat motif, not a copy.
 7. Copy the motif. Paste it small, in a ring of 8 around a center.
 8. Or use the Multibrush Tool (Q), Symmetry mode, with 8 copies, to draw the motif in a ring.
 9. Add a small round shape at the center. Add dots between the leaves.

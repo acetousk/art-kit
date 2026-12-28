@@ -21,8 +21,8 @@ Look at the Layer Tree in the Object Data tab. Groups show a folder-like row abo
 7. Add a new layer called Furniture. Keep it outside the group.
 8. Click the eye icon on the Room group. The room disappears.
 9. Click the eye icon again. The room returns.
-10. You should see: the Room group holds two layers, and Furniture stays outside.
-11. Save the file as ~/Art/3D Drawing/020-room-groups.blend.
+   You should see: the Room group holds two layers, and Furniture stays outside.
+10. Save the file as ~/Art/3D Drawing/020-room-groups.blend.
 
 ## Check your work
 - Does the Room group hide every layer inside it?

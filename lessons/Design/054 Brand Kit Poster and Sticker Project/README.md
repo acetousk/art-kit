@@ -21,7 +21,7 @@ Hass page 49: read about implementing solutions. Page 50: read the two questions
 5. Add the headline "Grow something" in your title font with the Text Tool.
 6. Add the date, place, and "Spring Seedling Sale" in your text font. Set three clear type levels.
 7. Align text to a guide. Leave plenty of empty space.
-   You should see a clear order of reading.
+   You should see: a clear order of reading.
 8. Place the logo big and bold in the lower right.
 9. Check against your brief. Is the message clear? Does it follow the brand sheet?
 10. Press Ctrl + S. Then make a new document 1000 x 1000 px for the sticker.

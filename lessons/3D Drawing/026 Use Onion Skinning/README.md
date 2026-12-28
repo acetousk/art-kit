@@ -21,8 +21,8 @@ Look at the Onion Skinning panel in the Object Data tab. Look at the onion icon 
 7. Set Keyframes Before to 1. Set Keyframes After to 1.
 8. Lower the Opacity a little.
 9. Draw the ball on frame 3 using the ghosts as a guide.
-10. You should see: the ghost of frame 2 and frame 4 near the ball.
-11. Save the file as ~/Art/3D Drawing/026-onion.blend.
+   You should see: the ghost of frame 2 and frame 4 near the ball.
+10. Save the file as ~/Art/3D Drawing/026-onion.blend.
 
 ## Check your work
 - Can you see ghosts of the nearby frames?

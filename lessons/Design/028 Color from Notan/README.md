@@ -21,10 +21,10 @@ Dow page 123: read Color Derived from Notan and the exercise on the right. Page 
 5. Pick a light yellow. Paint over the light sky area.
 6. Pick a middle blue-green. Paint over the gray hill.
 7. Pick a dark violet. Paint over the black areas.
-   You should see color arrive, with the dark and light order kept.
+   You should see: color arrive, with the dark and light order kept.
 8. Hide the color layer and show it again to compare.
 9. Now make a second color layer. Use bright and gray tones of one hue only.
-   You should see a calm, old-print look.
+   You should see: a calm, old-print look.
 10. Pick the better version. Hide the other.
 11. Press Ctrl + S. Save as ~/Art/Design/028-notan-color.kra.
 

@@ -20,7 +20,7 @@ Page 62: read about one-color combinations. Page 110: read about dyads and triad
 4. House 1: color with one hue only. Use tints and shades of green.
 5. House 2: color with one pair, such as blue and orange. Use tints and shades of them.
 6. House 3: color with a triad of red, yellow, and blue. Use one strong color and two lighter ones.
-   You should see three different moods.
+   You should see: three different moods.
 7. Fill a rectangle under each house with its main color.
 8. Label each house with the Text Tool: "one color", "pair", "triad".
 9. Write one word for the mood of each house.

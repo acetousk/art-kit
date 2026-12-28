@@ -25,6 +25,7 @@ Brown page 230: read the paragraph about emphasis by spacing. Page 231: read the
 9. Ink the italic line on slanted guides. Keep the slant even.
 10. Add one flourish under the script line.
 11. Hide Sketch and Guides. Check: do all three hands work together?
+   You should see: three clean inked lines with clear size contrast on white paper.
 12. Fix the weakest word. Then press Ctrl+S to save to ~/Art/Lettering/23-three-hands-card.kra.
 
 ## Check your work

@@ -19,11 +19,11 @@ Hass page 85: read the first paragraphs on Grid. Page 86, Figure 3.30: see the g
 3. Turn on Show Grid and Snap to Grid.
 4. Choose View ‣ Show Rulers. Drag guides to make margins about 125 px from each edge.
 5. Pick the Rectangle Tool. Draw a title block that fills four grid cells across.
-   You should see it snap to the grid.
+   You should see: it snap to the grid.
 6. Add a picture block with the Rectangle Tool. Make it 4 cells by 5 cells.
 7. Add a text block next to it. Make it 2 cells wide.
 8. Turn off Show Grid. Look at the page.
-   You should see the blocks still look ordered.
+   You should see: the blocks still look ordered.
 9. Make a second copy of the page. Delete the blocks. Add two guides for the golden section.
 10. Place a vertical guide at about 927 px and a horizontal guide at about 1236 px.
 11. Put a small bright shape where the two guides cross.

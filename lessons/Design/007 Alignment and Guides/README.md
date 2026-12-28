@@ -17,10 +17,10 @@ Page 71: read the line "If everything is equal, nothing stands out." Page 72: fi
 1. Open Krita. Make a new document 1500 x 2000 px at 150 ppi.
 2. Choose View ‣ Show Rulers. Choose View ‣ Show Guides.
 3. Drag from the left ruler onto the canvas to make a vertical guide. Place it at about 200 px.
-   You should see a thin line on the canvas.
+   You should see: a thin line on the canvas.
 4. Press Shift + S to open the Snapping pop-up. Turn on Guides.
 5. Pick the Text Tool. Click near the guide and type a title. Use the Shape Selection Tool to move it.
-   You should see the text snap to the guide.
+   You should see: the text snap to the guide.
 6. Make four more lines of text in a column. Snap each one to the same guide. This is flush left.
 7. Make a second vertical guide near the right edge. Make three lines that snap to it. This is flush right.
 8. Make a guide in the exact center. Make three centered lines. Use the Arrange docker to Align Horizontally Center.

@@ -20,7 +20,7 @@ Hass page 63: re-read the two functions. Hass page 83: re-read Title, Subtitle, 
 4. Under it, type the alphabet in capitals in one line. Set a medium Font Size.
 5. Type the alphabet in lowercase and the numbers 0 to 9 below.
 6. Type a short paragraph of 30 words in text size. Pick a size that you can read.
-   You should see a clear gray block.
+   You should see: a clear gray block.
 7. Set Line Height in the Text Properties docker so the lines are not too tight or loose.
 8. Pick a second font with strong contrast. Use it for a subtitle line.
 9. Add one color block behind the title with the Rectangle Tool.

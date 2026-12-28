@@ -21,8 +21,8 @@ Look at the room on the Canvas grid. Check that the floor is flat. Check that th
 7. Set Drawing Plane to Side (Y-Z).
 8. Draw one side wall with the Box tool.
 9. Use the navigation gizmo. Turn the view. Check that the parts meet.
-10. You should see: a floor with two walls that meet at the corners.
-11. Save the file as ~/Art/3D Drawing/019-room.blend.
+   You should see: a floor with two walls that meet at the corners.
+10. Save the file as ~/Art/3D Drawing/019-room.blend.
 
 ## Check your work
 - Does the floor lie flat on the grid?

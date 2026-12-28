@@ -19,9 +19,9 @@ Page 61: read the three numbered scales. Page 173, Plate VII: see the tint scale
 3. Pick the Rectangle Tool with Fill set to Foreground color. Draw six squares in a row.
 4. Row 1, tints: from left to right, make each square lighter by adding white.
 5. Row 2, shades: from left to right, make each square darker. Reduce value.
-   You should see a smooth drop to near black.
+   You should see: a smooth drop to near black.
 6. Row 3, grays: from left to right, make each square duller. Lower saturation but keep the value.
-   You should see the blue fade into gray.
+   You should see: the blue fade into gray.
 7. Now repeat rows 1 to 3 with a second hue, such as orange.
 8. Open the Digital Color Mixer docker (Settings ‣ Dockers). Look at how it mixes colors.
 9. Label each row with the Text Tool.

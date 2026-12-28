@@ -22,7 +22,7 @@ Page 64: read about Humanist type. Page 65: Old Style. Page 66: Transitional. Pa
 6. Type "Harvest" a third time in a font such as Bodoni or Didot.
 7. If you have none, pick the font with the thinnest hairlines.
 8. Pick the Zoom Tool. Zoom in on the letter "H" in each word.
-   You should see thicker thick strokes and thinner thin strokes from the first to the third.
+   You should see: thicker thick strokes and thinner thin strokes from the first to the third.
 9. Pick the Straight Line Tool. Draw a line through the thin and thick parts of each "H".
 10. Write under each word: "contrast low", "medium", or "high".
 11. Look at the serifs. Write "curved feet" or "flat feet" or "hairline feet".

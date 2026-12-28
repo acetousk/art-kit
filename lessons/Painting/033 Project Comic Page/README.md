@@ -26,6 +26,7 @@ E10P03.kra: from the top, frame, the group speech (paint, bg), the group art (po
 10. Open Edit ‣ Stroke Selection. Use a line in black. Click OK.
 11. Pick the Text Tool. Click inside the balloon. Type a short line.
 12. Move panel-frame to the top of the stack. Check the gutters.
+   You should see: crisp white borders framing all three panels cleanly.
 13. Save the file with File ‣ Save As. Use the path ~/Art/Painting/033-comic-page.kra.
 
 ## Check your work

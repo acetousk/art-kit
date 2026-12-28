@@ -1,0 +1,6 @@
+#!/bin/sh
+# Launch Scratch projects offline in TurboWarp Desktop. UI at 2x on HiDPI screens (2200 px or wider).
+W=$(xdotool getdisplaygeometry 2>/dev/null | cut -d' ' -f1)
+SCALE=1
+[ "${W:-0}" -ge 2200 ] && SCALE=2
+exec flatpak run org.turbowarp.TurboWarp --ozone-platform=x11 --force-device-scale-factor=$SCALE "$@"

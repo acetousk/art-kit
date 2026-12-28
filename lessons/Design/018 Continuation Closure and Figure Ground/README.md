@@ -19,15 +19,15 @@ Page 76, Figure 3.21: see a triangle appear between three cut circles. Page 78, 
 3. Band 1, continuation: draw a curve with the Bezier Curve Tool.
 4. Add dots along it. End the dots at a star.
 5. Look at it.
-   You should see the eye follow the dots to the star.
+   You should see: the eye follow the dots to the star.
 6. Band 2, closure: use the Ellipse Tool to draw three black circles in a triangle pattern.
 7. Use the Polygon Tool to draw three white wedges that cut a corner from each circle.
 8. Point the cuts at the center.
-   You should see a white triangle that is not drawn.
+   You should see: a white triangle that is not drawn.
 9. Band 3, figure and ground: draw a black square with the Rectangle Tool.
 10. Use the Text Tool to write one big white letter inside the square. Use a heavy font.
 11. Draw a small black shape that cuts into the white letter. Fill a gap with the Fill Tool.
-   You should see the letter and a second shape in the white space.
+   You should see: the letter and a second shape in the white space.
 12. Write the three names in small text beside the bands.
 13. Press Ctrl + S. Save as ~/Art/Design/018-closure-marks.kra.
 

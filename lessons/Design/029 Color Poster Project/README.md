@@ -20,7 +20,7 @@ Pages 118 to 120: re-read the ways to change quality and quantity and to add bla
 4. Add a Paint Layer above set to Multiply. Paint your dominant hue over the light areas.
 5. Add one small accent in the complement. Put it at the focal point.
 6. Make the back shapes cooler and the front shapes warmer.
-   You should see depth in the picture.
+   You should see: depth in the picture.
 7. Check any two colors that fight. Fix them by changing quality or quantity.
 8. Add a thin black line or edge to one area to help the colors agree.
 9. Add a Title, Subtitle, and text block with the Text Tool. Keep the type color from the scheme.

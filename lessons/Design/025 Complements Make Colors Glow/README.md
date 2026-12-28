@@ -18,13 +18,13 @@ Page 77: read how red and blue-green mix to gray. Page 87: read about the chroma
 2. Pick the Ellipse Tool. Draw a big circle. Divide it into six wedges with lines from the Straight Line Tool.
 3. Fill the wedges in wheel order: red, orange, yellow, green, blue, violet.
 4. Draw lines across the center that join opposite wedges.
-   You should see red face green, orange face blue, yellow face violet.
+   You should see: red face green, orange face blue, yellow face violet.
 5. Below, make three pairs of squares. Put a small square of one color inside a large square of its complement.
 6. Look at each pair for a while.
-   You should see both colors glow.
+   You should see: both colors glow.
 7. Make a calm picture: a sea in pale gray-green made with the Rectangle Tool.
 8. Add one tiny red buoy on the sea.
-   You should see the buoy become the focal point.
+   You should see: the buoy become the focal point.
 9. Write the Turner story in two short lines with the Text Tool.
 10. Press Ctrl + S. Save as ~/Art/Design/025-complements.kra.
 

@@ -20,8 +20,8 @@ Look at the icons next to each layer name in the Layers list. The eye icon hides
 6. Click the lock icon again to unlock Walls.
 7. Open the Layer Specials menu. Choose Autolock Inactive Layer.
 8. Click the other layer. Draw a line on it.
-9. You should see: only the active layer can change.
-10. Save the file as ~/Art/3D Drawing/008-hide-lock.blend.
+   You should see: only the active layer can change.
+9. Save the file as ~/Art/3D Drawing/008-hide-lock.blend.
 
 ## Check your work
 - Does a hidden layer disappear from the viewport?

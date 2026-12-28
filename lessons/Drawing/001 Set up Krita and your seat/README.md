@@ -20,6 +20,7 @@ PDF 19, Fig. 4: the desk top is tilted so the paper faces the artist. PDF 20, Fi
 6. Prop up the tablet. Tilt the screen so it nearly faces your face. Sit up straight.
 7. Hold the pen almost flat. Hold it loosely. Do not squeeze.
 8. Draw one long line across the canvas. Move your whole arm, not only your fingers.
+   You should see: one smooth, confident stroke across the white canvas.
 9. Press Ctrl + Z to undo the line. Draw it again.
 10. Hold Shift and drag the pen outward. The brush gets bigger. Drag inward to make it smaller.
 11. Pick an eraser preset in the Brush Presets docker. Rub out the end of your line.

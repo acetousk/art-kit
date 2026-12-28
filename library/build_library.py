@@ -313,7 +313,7 @@ def credits(lib, here=HERE):
     out += ['- Brushes: David Revoy, Krita brushes 2025-01 bundle, CC0 <https://www.davidrevoy.com/article1060/krita-brushes-2025-01-bundle>']
     if L('revoy-pages.txt'):
         out += ['', '## Revoy'] + ['- %s: David Revoy, %s, %s <%s>' % (col(r, 0), col(r, 2), col(r, 3), col(r, 1)) for r in L('revoy-pages.txt')]
-    out += ['', '## Inspiration (Art Institute of Chicago open access, CC0)'] + ['- %s/%s: %s' % (col(r, 0), col(r, 1), col(r, 3)) for r in L('inspiration.txt')]
+    out += ['', '## Inspiration'] + ['- %s/%s: %s' % (col(r, 0), col(r, 1), col(r, 3)) for r in L('inspiration.txt')]
     out += ['', '## Tutorials', '- Art Kit lessons. Each lesson names its sources in its README.md.']
     with open(os.path.join(lib, 'CREDITS.md'), 'w', encoding='utf-8') as f:
         f.write('\n'.join(out) + '\n')

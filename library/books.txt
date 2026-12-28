@@ -25,3 +25,10 @@ Interior-Design|Principles-of-Home-Decoration-Wheeler-1903|https://archive.org/d
 Interior-Design|Art-of-Interior-Decoration-Wood-Burbank-1917|https://archive.org/download/artofinteriordec00wood/artofinteriordec00wood.pdf|all||Grace Wood and Emily Burbank, The Art of Interior Decoration, 1917, public domain
 Interior-Design|Decoration-of-Houses-Wharton-Codman-1897|https://archive.org/download/decorationofhous00wharrich/decorationofhous00wharrich.pdf|all||Edith Wharton and Ogden Codman, The Decoration of Houses, 1897, public domain
 Interior-Design|ADA-2010-Standards|https://www.ada.gov/assets/pdfs/2010-design-standards.pdf|all||U.S. Department of Justice, 2010 ADA Standards for Accessible Design, public domain
+Nature|Landscape-Painting-East-1911|https://archive.org/download/artoflandscapepa00eastrich/artoflandscapepa00eastrich.pdf|all||Alfred East, The Art of Landscape Painting in Oil Colour, 1911, public domain
+Nature|Artistic-Anatomy-of-Trees-Vicat-Cole-1920|https://archive.org/download/artisticanatomyo00cole/artisticanatomyo00cole.pdf|all||Rex Vicat Cole, The Artistic Anatomy of Trees, 1920, public domain
+Nature|Landscape-Painting-Harrison-1910|https://archive.org/download/landscapepaintin00harruoft/landscapepaintin00harruoft.pdf|all||Birge Harrison, Landscape Painting, 1910, public domain
+Nature|Water-Colour-Painting-Rich-1918|https://archive.org/download/cu31924014501955/cu31924014501955.pdf|all||Alfred W. Rich, Water Colour Painting, 1918, public domain
+Anime|Drawing-Made-Easy-Lutz-1921|https://archive.org/download/drawingmadeeasyh00lutz/drawingmadeeasyh00lutz.pdf|all||E. G. Lutz, Drawing Made Easy, 1921, public domain
+Anime|Animated-Cartoons-Lutz-1920|https://archive.org/download/cu31924075701304/cu31924075701304.pdf|all||E. G. Lutz, Animated Cartoons, 1920, public domain
+Anime|Laws-of-Japanese-Painting-Bowie-1911|https://archive.org/download/onlawsofjapanese00bowiuoft/onlawsofjapanese00bowiuoft.pdf|all||Henry P. Bowie, On the Laws of Japanese Painting, 1911, public domain

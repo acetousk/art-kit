@@ -258,6 +258,22 @@ def format_report_markdown(category, description, bundle, trail_header=None):
     return '\n'.join(parts)
 
 
+def build_spool_trail(events=None):
+    """Build an AppReportV1 event trail from recent coded spool events (works across processes)."""
+    items = read_recent_events(60) if events is None else events
+    coded = [ev for ev in items if ev.get('code') in VALID_CODES][-MAX_TRAIL:]
+    if not coded:
+        return TRAIL.format_trace()
+    parts = []
+    prev_ms = None
+    for ev in coded:
+        ts_ms = int(ev.get('ts_ns', 0) // 1_000_000)
+        delta = 0 if prev_ms is None else max(0, min(MAX_DELTA_MS, ts_ms - prev_ms))
+        prev_ms = ts_ms
+        parts.append('%s.%d' % (ev['code'], delta))
+    return ','.join(parts)
+
+
 def write_report(category, description, state=None, bundle=None):
     """Save a problem report atomically into /var/spool/art-kit/reports/ for root shipping."""
     report_id = str(uuid.uuid4())
@@ -265,14 +281,15 @@ def write_report(category, description, state=None, bundle=None):
     first_line = next((l.strip() for l in (description or '').splitlines() if l.strip()), 'Problem report')
     title = '[%s] %s' % (cat, first_line[:110])
     bundle = collect_repro_bundle(state) if bundle is None else bundle
-    body = format_report_markdown(cat, description, bundle)
+    trace = build_spool_trail(bundle.get('recent_events'))
+    body = format_report_markdown(cat, description, bundle, trail_header='AppReportV1 ' + trace)
     record = {
         'id': report_id,
         'created_at': bundle.get('timestamp_utc') or datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds'),
         'category': cat,
         'title': title[:200],
         'body': body,
-        'trace': TRAIL.format_trace(),
+        'trace': trace,
     }
     reports_dir = spool_path('reports')
     os.makedirs(reports_dir, exist_ok=True)

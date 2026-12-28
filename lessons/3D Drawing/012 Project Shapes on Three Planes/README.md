@@ -22,8 +22,8 @@ Look at the Drawing Plane pop-over. Look at the Toolbar tools: Line, Box, Circle
 8. Set Drawing Plane to Side (Y-Z).
 9. Choose the Line tool. Draw one side wall.
 10. Rotate the view with the navigation gizmo. Check the three parts.
-11. You should see: a floor, a back wall, and a side wall.
-12. Save the file as ~/Art/3D Drawing/012-project-shapes.blend.
+   You should see: a floor, a back wall, and a side wall.
+11. Save the file as ~/Art/3D Drawing/012-project-shapes.blend.
 
 ## Check your work
 - Does each part sit on the plane you chose?

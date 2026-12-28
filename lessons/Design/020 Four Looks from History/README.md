@@ -20,10 +20,10 @@ Page 20: read what Morris wanted. Page 22: find the Werkbund motto. Page 23: fin
 4. Repeat the vine twice to make a border. Add a title in a serif font with the Text Tool.
 5. Band 2, Bauhaus: draw a circle, a square, and a triangle with the Rectangle, Ellipse, and Polygon tools.
 6. Use only red, yellow, blue, black, and white. Add a title in a plain sans font.
-   You should see simple, bold, machine-like shapes.
+   You should see: simple, bold, machine-like shapes.
 7. Band 3, Swiss Style: place one big block of color on a guide.
 8. Add a title flush left in sans type. Add a line of small type under it, also flush left.
-   You should see strong order and much white space.
+   You should see: strong order and much white space.
 9. Under each card, write one fact from your Read pages in small text.
 10. Look at all three cards. Which look would you pick for a bakery? For a robot club?
 11. Press Ctrl + S. Save as ~/Art/Design/020-style-cards.kra.

@@ -20,8 +20,8 @@ Look at the Fill tool settings. Look at the Direction option. Look at the Fill S
 6. Press Ctrl-Z to undo the fill.
 7. Open Advanced. Check that Fill Solver is Delaunay.
 8. Click inside the back wall. The wall fills.
-9. You should see: each closed shape has a fill color.
-10. Save the file as ~/Art/3D Drawing/013-fill.blend.
+   You should see: each closed shape has a fill color.
+9. Save the file as ~/Art/3D Drawing/013-fill.blend.
 
 ## Check your work
 - Did the floor fill when you clicked inside it?

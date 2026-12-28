@@ -21,8 +21,8 @@ Open the Object Data tab in the Properties editor. Find the Layers panel. The ac
 7. Click the first layer in the list. Draw a line on it.
 8. Drag the Walls layer up or down in the list.
 9. Open the Layer Specials menu. Choose Duplicate to make a copy of a layer.
-10. You should see: the list has at least three layers.
-11. Save the file as ~/Art/3D Drawing/007-layers.blend.
+   You should see: the list has at least three layers.
+10. Save the file as ~/Art/3D Drawing/007-layers.blend.
 
 ## Check your work
 - Do new strokes go on the active layer?

@@ -22,6 +22,7 @@ Vanderpoel page 86: read about the color of the sky in the shadow. Mixing Colors
 6. Use a Linear gradient inside the cup to make a round feel. Shade it from the same light.
 7. Add a layer named box. Use the Polygonal Selection Tool. Paint three faces with three tones of a yellow-orange.
 8. Add a layer named shadows. Set it to Multiply. Paint a cool purple shadow to the right of each object.
+   You should see: soft transparent shadows that darken the table without hiding its color.
 9. Blur the far end of each shadow with Filter ‣ Blur ‣ Gaussian Blur on a selection.
 10. Add a layer named highlights. Paint small bright dots on the apple and the cup.
 11. Add a gray filter layer (HSV/HSL Adjustment, Saturation -100). Check the values. Hide it.

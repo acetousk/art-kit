@@ -20,8 +20,8 @@ Look at the dashed frame in Camera View. Look at the Frame Camera Bounds option 
 6. Look at the mirrored picture. Check the character position.
 7. Choose Flip View again to go back.
 8. Turn the camera with the Rotate gizmo in Object Mode if the room is off-center.
-9. You should see: the room and character sit inside the dashed frame.
-10. Save the file as ~/Art/3D Drawing/023-camera-check.blend.
+   You should see: the room and character sit inside the dashed frame.
+9. Save the file as ~/Art/3D Drawing/023-camera-check.blend.
 
 ## Check your work
 - Does the room fill the frame?

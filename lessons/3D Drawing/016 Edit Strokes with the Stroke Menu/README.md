@@ -20,8 +20,8 @@ Look at the Stroke menu in the 3D Viewport header. It appears only in Edit Mode.
 6. Open the Stroke menu again. Choose Simplify.
 7. Read the Simplify options. Pick Fixed.
 8. Press Ctrl-Z to undo the Simplify step.
-9. You should see: the stroke has more points after Subdivide and fewer after Simplify.
-10. Save the file as ~/Art/3D Drawing/016-stroke-menu.blend.
+   You should see: the stroke has more points after Subdivide and fewer after Simplify.
+9. Save the file as ~/Art/3D Drawing/016-stroke-menu.blend.
 
 ## Check your work
 - Did Subdivide add points?

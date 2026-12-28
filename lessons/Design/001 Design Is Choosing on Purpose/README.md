@@ -19,11 +19,11 @@ Page 33, the first two paragraphs under "Communication Design and The Design Pro
 3. Set Width 1500 px, Height 2000 px, Resolution 150 ppi. Click Create.
 4. Press Ctrl + S. Save the file as ~/Art/Design/001-name-card.kra.
 5. In the Layers docker, click the arrow next to the + button. Choose Vector Layer.
-   You should see a new layer with a vector icon.
+   You should see: a new layer with a vector icon.
 6. Pick the Rectangle Tool in the toolbox. Drag one big rectangle in the middle of the canvas.
 7. In Tool Options, set Fill to Foreground color. Pick a color in the Advanced Color Selector docker (Settings ‣ Dockers).
 8. Pick the Text Tool and click inside the rectangle. Type your first name.
-   You should see your name as editable text.
+   You should see: your name as editable text.
 9. Select the text. Use the Text Properties Docker to set its size and color.
 10. Use the Text Tool to add one word about you below, such as "drawing".
 11. Resize and place both text objects inside the rectangle.

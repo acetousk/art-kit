@@ -23,7 +23,7 @@ Hass page 85: re-read why a grid comes from the content. Page 88: re-read the mu
 7. Make a title in display type across the top. Make a subtitle under it.
 8. Make two short text blocks in a text font. Snap them to the column guides.
 9. Add one pull-quote in large type between two columns.
-   You should see a second level of type.
+   You should see: a second level of type.
 10. Add a small caption under the picture. Align it to the picture edge.
 11. Squint. Check the focal point. Check balance between the pages.
 12. Fix one problem. Turn off the guides with View ‣ Show Guides to see the final page.

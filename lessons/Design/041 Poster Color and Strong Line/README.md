@@ -20,9 +20,9 @@ Page 84: read the four traits of Japanese prints. Page 264: see Kauffer's black,
 4. Pick three flat colors and black. Do not use natural colors on purpose, such as a red sky.
 5. Fill each shape with one color.
 6. Add a thick black outline to the shapes. Use the Bezier Curve Tool with a size of 12 px.
-   You should see the outline bind the shapes together.
+   You should see: the outline bind the shapes together.
 7. Hide the outline layer. Look at the poster. Show it again.
-   You should see the poster look finished with the outline.
+   You should see: the poster look finished with the outline.
 8. Add a headline in heavy lettering. Match its color to the shapes.
 9. Add one small text line. Keep it simple.
 10. Squint. Is there one color that dominates?

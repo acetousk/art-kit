@@ -21,8 +21,8 @@ Look at the Timeline, the Dope Sheet, and the dashed camera frame.
 7. Use Onion Skinning to check the frames by eye.
 8. Use Auto Keyframe to move the character on the Move gizmo.
 9. Play the Timeline from frame 1 to frame 12.
-10. You should see: the character moves across the room inside the camera frame.
-11. Save the file as ~/Art/3D Drawing/030-project-animation.blend.
+   You should see: the character moves across the room inside the camera frame.
+10. Save the file as ~/Art/3D Drawing/030-project-animation.blend.
 
 ## Check your work
 - Does the character stay inside the camera frame?

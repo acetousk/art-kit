@@ -17,13 +17,13 @@ Page 89, Figure 3.34: see the modular grid on a photo page. Page 90: read the Mo
 1. Open Krita. Make a new document 1500 x 2000 px at 150 ppi.
 2. In the Grids and Guides docker, set X spacing and Y spacing to 250 px.
 3. Turn on Show Grid and Snap to Grid.
-   You should see 6 columns and 8 rows.
+   You should see: 6 columns and 8 rows.
 4. Pick the Rectangle Tool with Fill set to Foreground color. Draw a picture module that covers 4 by 3 cells.
 5. Draw a small module of 2 by 1 cells beside it.
 6. Draw a text module of 2 by 2 cells.
 7. Draw a title module of 6 by 1 cells in a bold color.
 8. Add three small square modules in a row, each 1 by 1.
-   You should see all parts share one rhythm.
+   You should see: all parts share one rhythm.
 9. Fill the page so about a third stays empty.
 10. Pick the Text Tool. Place text lines on every second grid line so the lines of text match.
 11. Use the Arrange docker to Align Left on the modules that share a left edge.

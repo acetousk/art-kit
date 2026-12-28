@@ -17,15 +17,15 @@ Page 53: read about violet as a retiring color. Page 59: read about red. Page 16
 1. Open Krita. Make a new document 1500 x 2000 px at 150 ppi.
 2. Pick the Rectangle Tool with Fill set to Foreground color. Fill the whole page with violet.
 3. Draw a large green square in the middle. Draw a smaller orange square inside.
-   You should see the orange come toward you.
+   You should see: the orange come toward you.
 4. On a new layer, draw three circles of the same size in a row: one red, one yellow, one blue.
 5. Put them on a gray background. Squint.
-   You should see the blue circle sit farther back.
+   You should see: the blue circle sit farther back.
 6. On a new layer, make a landscape with the Polygon Tool. Fill the far hills with pale blue.
 7. Fill the middle hills with green. Fill the front with a warm yellow-orange.
-   You should see a feeling of distance.
+   You should see: a feeling of distance.
 8. Swap: fill the front with pale blue and the far hills with orange.
-   You should see the picture look flat.
+   You should see: the picture look flat.
 9. Write "advancing" and "retiring" in small text near the right shapes.
 10. Press Ctrl + S. Save as ~/Art/Design/024-warm-cool.kra.
 

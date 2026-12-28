@@ -21,8 +21,8 @@ Look at the Stroke Placement pop-over in the Draw Mode header. It shows four opt
 7. Draw a short line. It starts at the 3D cursor.
 8. Open Stroke Placement again. Choose Origin.
 9. Draw a second short line near the first.
-10. You should see: the first line starts at the cursor. The second line starts at the object origin.
-11. Save the file as ~/Art/3D Drawing/005-placement.blend.
+   You should see: the first line starts at the cursor. The second line starts at the object origin.
+10. Save the file as ~/Art/3D Drawing/005-placement.blend.
 
 ## Check your work
 - Did the first stroke start at the 3D cursor?

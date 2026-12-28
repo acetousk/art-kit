@@ -22,8 +22,8 @@ Look at the Layers list. Look at the Gizmos popover. Look at the dashed camera f
 8. Set it as the active camera from the View menu.
 9. Choose Active Camera in the View menu. Check the framing.
 10. Use Flip View to check balance. Then turn it off.
-11. You should see: the room, the character, and the camera frame all fit together.
-12. Save the file as ~/Art/3D Drawing/024-project-room.blend.
+   You should see: the room, the character, and the camera frame all fit together.
+11. Save the file as ~/Art/3D Drawing/024-project-room.blend.
 
 ## Check your work
 - Are the room parts in one group?

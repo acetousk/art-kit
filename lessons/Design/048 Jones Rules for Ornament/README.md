@@ -20,11 +20,11 @@ Page 14: read Propositions 8, 10, 11, and 12. Page 41, Plate VII: see Egyptian b
 4. Pick the Straight Line Tool. Set brush size to 10.
 5. Draw a Greek fret in a strip 5 cells high. Use Plate XV as your model.
 6. Keep all lines on the grid.
-   You should see a spiral of right angles.
+   You should see: a spiral of right angles.
 7. Repeat the fret unit four times across to make a border.
 8. Turn off Snap to Grid. Pick the Bezier Curve Tool. Draw a long wavy stem under the fret.
 9. Add leaves and curls that branch off the stem. Each should start as a tangent to the stem.
-   You should see lines that flow, with no sharp bumps.
+   You should see: lines that flow, with no sharp bumps.
 10. Repeat the unit to make a vine border of three repeats.
 11. Pick the Text Tool. Write "geometry" under the fret and "flow" under the vine.
 12. Add Proposition 8 and Proposition 11 in small text near the matching border.

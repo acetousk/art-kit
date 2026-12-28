@@ -25,6 +25,7 @@ Brown page 28 and 29: see how well each letter fits its square. Page 30 and 32: 
 9. Add serifs to every free end.
 10. Add overshoot to O, C, S, Q and to the points of A and V.
 11. Hide Sketch and Guides. Stand back. Do any letters look too dark or too light?
+    You should see: two even rows of bold Roman capitals with balanced spacing.
 12. Fix up two letters. Then press Ctrl+S to save to ~/Art/Lettering/14-roman-quote.kra.
 
 ## Check your work

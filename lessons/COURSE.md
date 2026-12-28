@@ -72,16 +72,36 @@ Status: ✓ written and checked · ? license or link to check
 
 Note: Grease Pencil Fundamentals uses Blender 2.8. Lesson steps come from the Blender 5.3 Manual. The Studio gives adult-only Watch lines.
 
+## 8. Nature and Landscapes — 35 lessons ✓ — Krita
+| Unit | Lessons | Source | License |
+|---|---|---|---|
+| 8.1 Horizon, sky, clouds, wet-on-wet washes, distant hills; Project | 7 | East (1911), Rich (1918), Harrison (1910) ✓ | Public domain |
+| 8.2 Trees: silhouettes, light/shadow masses, trunks, species, sky holes; Project | 8 | Vicat Cole (1920), East (1911) ✓ | Public domain |
+| 8.3 Water, ripples, vertical reflections, streams, rocks, paths; Project | 7 | East (1911), Rich (1918), Harrison (1910) ✓ | Public domain |
+| 8.4 Light, vibration, refraction, mist, snow, rain, twilight; Project | 7 | Harrison (1910), East (1911), Rich (1918) ✓ | Public domain |
+| 8.5 Complete landscapes, cottages/figures for scale, brushwork; Project | 6 | East, Vicat Cole, Harrison, Rich ✓ | Public domain |
+
+## 9. Anime and Storybook — 35 lessons ✓ — Krita
+| Unit | Lessons | Source | License |
+|---|---|---|---|
+| 9.1 Simple shapes, animals, birds, and storybook props; Project | 7 | Lutz, *Drawing Made Easy* (1921) ✓ | Public domain |
+| 9.2 Proportions, expressive faces, eyes, head turns, hair flow; Project | 7 | Lutz (1921), Lutz, *Animated Cartoons* (1920) ✓ | Public domain |
+| 9.3 *Sei-do* motion, action poses, squash & stretch, walk cycles, wind; Project | 7 | Bowie (1911), Lutz (1920, 1921) ✓ | Public domain |
+| 9.4 Tapered brushwork, *notan*, Ghibli clouds, waves, rocks, foliage; Project | 7 | Bowie, *Laws of Japanese Painting* (1911), Rich (1918), East (1911) ✓ | Public domain |
+| 9.5 Multi-plane depth, cozy houses, mist, window glow, story panels; Project | 7 | Lutz (1920, 1921), Bowie (1911), East (1911), Rich (1918) ✓ | Public domain |
+
 ## Totals
 | Topic | Lessons | Software | Status |
 |---|---|---|---|
 | Drawing | 60 | Krita | ✓ |
 | Painting | 35 | Krita | ✓ |
+| Nature and Landscapes | 35 | Krita | ✓ |
+| Anime and Storybook | 35 | Krita | ✓ |
 | Revoy | 20 | Krita | ✓ |
 | Design | 55 | Krita | ✓ |
 | Lettering | 45 | Krita | ✓ |
 | Interior Design | 60 | Sweet Home 3D, Krita | ✓ |
 | 3D Drawing | 30 | Blender | ✓ |
-| **Total** | **305** | | |
+| **Total** | **375** | | |
 
 Inspire (not lessons): ~1,300 museum images (AIC, Cooper Hewitt, Met; CC0).

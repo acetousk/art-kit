@@ -105,7 +105,7 @@ def on_activate(app, lib):
                                allow_file_access_from_file_urls=False,
                                allow_universal_access_from_file_urls=False,
                                enable_back_forward_navigation_gestures=False,
-                               enable_webaudio=False, enable_webgl=False, enable_media=False)
+                               enable_webaudio=True, enable_webgl=False, enable_media=False)
     view = WebKit.WebView(web_context=ctx, network_session=session, settings=settings)
     view.connect('decide-policy', on_policy)
     view.connect('context-menu', lambda *a: True)        # no right-click menu
@@ -120,7 +120,7 @@ def on_activate(app, lib):
         from gi.repository import Gdk
         mon = Gdk.Display.get_default().get_monitors().get_item(0)
         if mon and mon.get_geometry().width >= 2200 and mon.get_scale_factor() == 1:
-            view.set_zoom_level(1.5)
+            view.set_zoom_level(2.0)
     except Exception:
         pass
 

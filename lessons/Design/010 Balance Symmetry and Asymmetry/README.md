@@ -17,12 +17,12 @@ Page 81: read the two paragraphs on Balance. Page 90: read the Bilateral paragra
 1. Open Krita. Make a new document 1500 x 2000 px at 150 ppi.
 2. Draw the first design half. Draw its matching half by eye across the center line.
 3. Pick the Freehand Brush Tool. Draw a leaf and a flower on the left side only.
-   You should see the right side copy your strokes.
+   You should see: the right side copy your strokes.
 4. Turn off the mirror tool. Save as ~/Art/Design/010-balance.kra.
 5. Make a new document, same size. This is the asymmetric one.
 6. Draw one big dark circle near the left. Place it low.
 7. Add a small bright red square on the right, high on the page.
-   You should see the small bright shape balance the big dark one.
+   You should see: the small bright shape balance the big dark one.
 8. Add a thin tall line near the center. Move it with the Move Tool until the page feels steady.
 9. Add one small text line in the lower right with the Text Tool.
 10. Compare the two pages. Which feels calm? Which feels exciting?

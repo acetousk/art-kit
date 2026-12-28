@@ -22,8 +22,8 @@ Look at the Gizmos popover in the header. It has three toggles: Move, Rotate, Sc
 8. Turn on Rotate. Drag the big circle. The character turns.
 9. Turn on Scale. Drag the area between the two circles. The character gets bigger or smaller.
 10. Press Ctrl-Z after each step to check the change.
-11. You should see: the character stands inside the room.
-12. Save the file as ~/Art/3D Drawing/021-character-place.blend.
+   You should see: the character stands inside the room.
+11. Save the file as ~/Art/3D Drawing/021-character-place.blend.
 
 ## Check your work
 - Does Move change only the location?

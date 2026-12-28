@@ -20,8 +20,8 @@ Look at the Mode menu in the 3D Viewport header. Look at the Toolbar on the left
 6. In the Tool Settings, check the active brush and material.
 7. Hold the pen on the viewport. Click and drag to draw a line.
 8. Draw a simple house with three strokes.
-9. You should see: the strokes stay on the screen. The Timeline shows a keyframe at frame 1.
-10. Open File > Save As. Save the file as ~/Art/3D Drawing/003-first-stroke.blend.
+   You should see: the strokes stay on the screen. The Timeline shows a keyframe at frame 1.
+9. Open File > Save As. Save the file as ~/Art/3D Drawing/003-first-stroke.blend.
 
 ## Check your work
 - Is the new object a Grease Pencil object?

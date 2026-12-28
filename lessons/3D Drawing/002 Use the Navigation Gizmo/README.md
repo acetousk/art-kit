@@ -22,7 +22,7 @@ The gizmo sits at the top right of the 3D Viewport. The round Orbit gizmo is at 
 8. Click the Toggle Camera View button. Click it again to go back.
 9. Click the Toggle Projection button. Click it again to switch back.
 10. Open the View menu. Choose Frame All.
-11. You should see: every object fits inside the 3D Viewport.
+   You should see: every object fits inside the 3D Viewport.
 
 ## Check your work
 - Does a click on an axis label align the view?

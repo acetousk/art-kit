@@ -20,10 +20,10 @@ Page 57, Figure 3.3 at the top: see a group of flat shapes. Find the sentence ab
 4. Pick the Ellipse Tool. Hold Shift and drag to make a circle. Use a second color.
 5. Pick the Polygon Tool. Click three points, then press Enter to close a triangle. Use a third color.
 6. Pick the Bezier Curve Tool. Draw a blobby, hand-made shape. Close it by clicking the first point.
-   You should see an organic shape beside the geometric ones.
+   You should see: an organic shape beside the geometric ones.
 7. Make a group: put three small shapes close together at the top left.
 8. Make a divider: draw a long thin rectangle to split the page in two.
-   You should see the page read as two parts.
+   You should see: the page read as two parts.
 9. Pick the Shape Selection Tool. Select all shapes. Open the Arrange docker and click Align Left.
 10. Click Distribute centers equidistantly horizontally if you picked three or more shapes in a row.
 11. Press Ctrl + S. Save as ~/Art/Design/003-planes.kra.

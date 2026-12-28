@@ -20,8 +20,8 @@ Look at the Brush tool settings. Look for the Size value and the Default Eraser 
 6. Drag over one stroke on the back wall. The stroke disappears.
 7. Press Ctrl-Z. The stroke comes back.
 8. Hold Ctrl and drag with the pen. The eraser works for one drag.
-9. You should see: the stroke you dragged over is removed.
-10. Save the file as ~/Art/3D Drawing/014-erase.blend.
+   You should see: the stroke you dragged over is removed.
+9. Save the file as ~/Art/3D Drawing/014-erase.blend.
 
 ## Check your work
 - Did the Erase brush remove only the stroke you crossed?

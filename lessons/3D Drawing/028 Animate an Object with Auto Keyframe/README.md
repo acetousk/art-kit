@@ -20,8 +20,8 @@ Look at the record button in the Timeline header. It is Auto Keyframe. Look at t
 6. Go to frame 20.
 7. Drag the Move gizmo to the right side of the room.
 8. Play the Timeline from frame 1 to frame 20.
-9. You should see: the character slides from left to right.
-10. Save the file as ~/Art/3D Drawing/028-object-move.blend.
+   You should see: the character slides from left to right.
+9. Save the file as ~/Art/3D Drawing/028-object-move.blend.
 
 ## Check your work
 - Did Auto Keyframe create keys when you moved the object?

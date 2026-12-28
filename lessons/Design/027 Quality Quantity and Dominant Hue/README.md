@@ -19,9 +19,9 @@ Page 119: read the numbered ways, from Third to Fifth. Page 120: read about addi
 3. Panel 1: fill half with strong yellow and half with strong blue. They fight.
 4. Panel 2, quantity: fill almost all of it with blue. Add a small yellow patch.
 5. Panel 3, quality and quantity: fill most of it with a pale blue tint. Add a small dark yellow-brown shade.
-   You should see a quiet, richer pair.
+   You should see: a quiet, richer pair.
 6. Panel 4, black: use the same colors as panel 1. Add thin black lines between them.
-   You should see the colors get along.
+   You should see: the colors get along.
 7. Add a Paint Layer on top. Set its Blending Mode to Multiply.
 8. Paint a light yellow wash over all four panels. This is a dominant hue.
 9. Write the rule name under each panel.
