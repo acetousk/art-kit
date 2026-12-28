@@ -246,6 +246,47 @@ class TestProblemReporterFlows(unittest.TestCase):
         self.assertEqual(seen[0][1]['operationId'], rec['id'])
         self.assertEqual(seen[0][2]['api_key'], 'dev-secret')
 
+    def test_packet_inbox_format_refusal_and_retry(self):
+        reports_dir = os.path.join(self.tmp.name, 'packet-reports')
+        os.makedirs(reports_dir)
+        rid = '00000000-0000-4000-8000-000000000001'
+        path = os.path.join(reports_dir, '1-00000000.json')
+        with open(path, 'w', encoding='utf-8') as fh:
+            json.dump({'id': rid, 'title': '[Other] Split\nView', 'trace': 'A12.0,A03.45',
+                       'body': 'AppReportV1 A12.0,A03.45\n\n## Problem Report\n' + '\U0001f3a8' * 4000}, fh)
+        conf = os.path.join(self.tmp.name, 'packet.conf')
+        with open(conf, 'w', encoding='utf-8') as fh:
+            fh.write('ISSUE_API_URL=https://issues.example/-/do/submitReport\n'
+                     'ISSUE_FORMAT=packet\nISSUE_PROJECT=org/repo\nISSUE_API_TOKEN=unused\n')
+        seen = []
+
+        def reply(text):
+            def send(url, payload, headers):
+                seen.append((payload, headers))
+                return 200, text
+            return send
+
+        other = '{"accepted":true,"operationId":"00000000-0000-4000-8000-000000000002"}'
+        for bad in ('{"accepted":false}', '{"accepted":false,"busy":true}', other, '<html>', '[]'):
+            self.assertEqual(reporter.process_spool(conf, reports_dir, reply(bad)), (0, 1))
+            self.assertTrue(os.path.isfile(path))
+        good = json.dumps({'accepted': True, 'operationId': rid})
+        self.assertEqual(reporter.process_spool(conf, reports_dir, reply(good)), (1, 0))
+        self.assertFalse(os.path.exists(path))
+
+        self.assertTrue(all(s == seen[0] for s in seen))  # a retry is identical, so it is no duplicate
+        payload, headers = seen[0]
+        self.assertEqual(headers['X-App-Report'], '1')
+        self.assertNotIn('Authorization', headers)
+        self.assertEqual(list(payload), ['packet'])
+        self.assertLessEqual(len(payload['packet']), 32768)
+        packet = json.loads(payload['packet'])
+        self.assertEqual(set(packet), {'format', 'project', 'title', 'body', 'operationId', 'confidential', 'trace'})
+        self.assertEqual((packet['project'], packet['operationId'], packet['confidential']), ('org/repo', rid, True))
+        self.assertEqual(packet['title'], '[Other] Split View')
+        self.assertTrue(packet['body'].startswith('## Problem Report'))
+        self.assertLessEqual(len(packet['body'].encode('utf-16-le')) // 2, 4000)
+
     def test_fit_ignores_2px_xwayland_jitter(self):
         dock.LOGICAL_H[0] = 912
         calls = []

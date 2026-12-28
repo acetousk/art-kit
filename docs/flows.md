@@ -83,6 +83,14 @@ ISSUE_API_TOKEN=your-token-here
 ISSUE_CONFIDENTIAL=true
 ```
 
+For an anonymous report inbox that takes one `packet` form field, no token is needed. Reports are always confidential:
+
+```ini
+ISSUE_API_URL=https://git.example.com/-/do/submitReport
+ISSUE_FORMAT=packet
+ISSUE_PROJECT=owner/repo
+```
+
 Set permissions so `$KID` cannot read credentials:
 
 ```sh
