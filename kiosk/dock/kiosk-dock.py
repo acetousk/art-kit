@@ -163,6 +163,9 @@ def geom(win):
         return None
 
 
+unframed = set()  # windows whose titlebar we already asked to remove
+
+
 def fit(win, rect=None):
     """Size a main app window to rect=(x, y, w, h), or maximize above the dock.
 
@@ -177,12 +180,20 @@ def fit(win, rect=None):
         return
     x, y, w, h = g
     tx, ty, tw, th = rect if rect else (0, 0, sw, sh - dock_px(sh))
+    top = 0
     if not is_labwc():
-        hints = subprocess.run(['xprop', '-id', win, '_MOTIF_WM_HINTS'], capture_output=True, text=True).stdout
+        hints = subprocess.run(['xprop', '-id', win, '_MOTIF_WM_HINTS', '_NET_FRAME_EXTENTS'],
+                               capture_output=True, text=True).stdout
         if not re.search(r'(?:0x)?2,\s*(?:0x)?0,\s*(?:0x)?0\b', hints):
-            subprocess.run(['xprop', '-id', win, '-f', '_MOTIF_WM_HINTS', '32c', '-set', '_MOTIF_WM_HINTS', '2, 0, 0, 0, 0'])
-            x = -10
-    if abs(x - tx) > 2 or abs(y - ty) > 2 or abs(w - tw) > 2 or abs(h - th) > 2:
+            if win in unframed:  # Scratch puts its titlebar back: keep it, and fit the window under it
+                m = re.search(r'EXTENTS\(CARDINAL\) = \d+, \d+, (\d+)', hints)
+                top = int(m.group(1)) if m else 0
+            else:
+                unframed.add(win)
+                subprocess.run(['xprop', '-id', win, '-f', '_MOTIF_WM_HINTS', '32c', '-set', '_MOTIF_WM_HINTS', '2, 0, 0, 0, 0'])
+                x = -10
+    th -= top
+    if abs(x - tx) > 2 or abs(y - ty - top) > 2 or abs(w - tw) > 2 or abs(h - th) > 2:
         xdo('windowstate', '--remove', 'FULLSCREEN', win)
         xdo('windowstate', '--remove', 'MAXIMIZED_VERT', win)
         xdo('windowstate', '--remove', 'MAXIMIZED_HORZ', win)

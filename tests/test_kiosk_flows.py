@@ -559,6 +559,13 @@ class TestProblemReporterFlows(unittest.TestCase):
              mock.patch.object(dock, 'geom', return_value=(0, 38, 2736, 1632)):
             dock.fit('77')
         self.assertTrue(any('-set' in c.args[0] for c in run.call_args_list))
+        # The app puts the titlebar back: keep it and do not move the window in a loop.
+        out.stdout += '\n_NET_FRAME_EXTENTS(CARDINAL) = 0, 0, 38, 0'
+        with mock.patch.object(dock, 'xdo', side_effect=lambda *a: ['2736', '1824'] if a == ('getdisplaygeometry',) else []) as xdo, \
+             mock.patch.object(dock.subprocess, 'run', return_value=out), \
+             mock.patch.object(dock, 'geom', return_value=(0, 38, 2736, 1632 - 38)):
+            dock.fit('77')
+        self.assertEqual([c.args[0] for c in xdo.call_args_list], ['getdisplaygeometry'])
 
     def test_scratch_is_an_art_app(self):
         self.assertEqual(dock.APPS[4][0], 'Scratch')
