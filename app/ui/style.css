@@ -242,3 +242,6 @@ img { -webkit-user-drag: none; }
 .getting .big { font: 600 34px var(--head); } .getting .item { min-height: 1.6em; color: #d8cfb8; }
 .home .setting { display: flex; align-items: center; gap: 12px; font-size: 18px; }
 .home .setting input { flex: none; width: 26px; height: 26px; min-height: 0; border: 0; accent-color: var(--brass); }
+
+/* confetti for a finished lesson */
+.confetti { position: fixed; left: 50%; bottom: 18%; width: 14px; height: 20px; border-radius: 3px; pointer-events: none; z-index: 99; }

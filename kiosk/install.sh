@@ -123,7 +123,7 @@ gpasswd -d "$KID" wheel >/dev/null 2>&1 || true
 if [ -f /etc/pam.d/gdm-password ] && ! grep -q "user = $KID" /etc/pam.d/gdm-password; then
   sed -i "1a auth       sufficient   pam_succeed_if.so user = $KID quiet" /etc/pam.d/gdm-password
 fi
-runuser -u "$KID" -- mkdir -p "/home/$KID/Art/Drawing" "/home/$KID/Art/Painting" "/home/$KID/Art/Nature and Landscapes" "/home/$KID/Art/Anime and Storybook" "/home/$KID/Art/Revoy" "/home/$KID/Art/Design" "/home/$KID/Art/Lettering" "/home/$KID/Art/Interior Design" "/home/$KID/Art/3D Home" "/home/$KID/Art/Blender" "/home/$KID/Art/Notes" "/home/$KID/Art/Inspire"
+runuser -u "$KID" -- mkdir -p "/home/$KID/Art/Drawing" "/home/$KID/Art/Painting" "/home/$KID/Art/Nature and Landscapes" "/home/$KID/Art/Anime and Storybook" "/home/$KID/Art/Revoy" "/home/$KID/Art/Design" "/home/$KID/Art/Lettering" "/home/$KID/Art/Interior Design" "/home/$KID/Art/3D Home" "/home/$KID/Art/Blender" "/home/$KID/Art/Scratch" "/home/$KID/Art/Notes" "/home/$KID/Art/Inspire"
 cat > /etc/gdm/custom.conf <<EOF
 [daemon]
 AutomaticLoginEnable=True
@@ -356,15 +356,17 @@ python3 "$(dirname "$0")/../library/build_library.py" || {
 rm -rf /opt/art-kit/app && mkdir -p /opt/art-kit && cp -r "$(dirname "$0")/../app" /opt/art-kit/app
 
 # 12. Offline 3D apps. Keep network and file access limited for the kid.
-step 12 "Sweet Home 3D and Blender"
+step 12 "Sweet Home 3D, Blender, and Scratch"
 dnf install -y flatpak
 flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-flatpak install -y --noninteractive flathub com.sweethome3d.Sweethome3d org.blender.Blender
-for app in com.sweethome3d.Sweethome3d org.blender.Blender; do
+flatpak install -y --noninteractive flathub com.sweethome3d.Sweethome3d org.blender.Blender org.turbowarp.TurboWarp
+for app in com.sweethome3d.Sweethome3d org.blender.Blender org.turbowarp.TurboWarp; do
   flatpak override --system "$app" --unshare=network --nofilesystem=host --nofilesystem=home \
     --filesystem=/home/$KID/Art --filesystem=/var/lib/art-kit/Library:ro --filesystem=/home/$KID/Library:ro
 done
 flatpak override --system org.blender.Blender --nosocket=wayland --socket=x11   # X11: the dock can raise it
+# Scratch (TurboWarp Desktop): X11 like Blender; no camera or microphone, only the GPU.
+flatpak override --system org.turbowarp.TurboWarp --nosocket=wayland --socket=x11 --nodevice=all --device=dri
 # Detect HiDPI primary display (>= 2200px wide, e.g. Surface Pro 2736x1824) for touch-friendly 2x UI scaling.
 HIDPI_W=$(head -n 1 /sys/class/drm/card*-*/modes 2>/dev/null | grep -oE '^[0-9]+' | sort -nr | head -n 1 || true)
 UI_SCALE=1.0
@@ -417,6 +419,7 @@ install -D -m 755 "$(dirname "$0")/dock/kiosk-dock.py" /opt/art-kit/dock/kiosk-d
 install -D -m 644 "$(dirname "$0")/dock/telemetry.py" /opt/art-kit/dock/telemetry.py
 install -D -m 755 "$(dirname "$0")/dock/krita-open" /opt/art-kit/dock/krita-open
 install -D -m 755 "$(dirname "$0")/dock/blender-open" /opt/art-kit/dock/blender-open
+install -D -m 755 "$(dirname "$0")/dock/scratch-open" /opt/art-kit/dock/scratch-open
 install -D -m 755 "$(dirname "$0")/art-kit-telemetry.py" /usr/local/sbin/art-kit-telemetry
 install -D -m 755 "$(dirname "$0")/art-kit-reporter.py" /usr/local/sbin/art-kit-reporter
 MON=$(grep -l '^connected' /sys/class/drm/card*-*/status 2>/dev/null | head -n 1 | cut -d/ -f5 | cut -d- -f2- || true)

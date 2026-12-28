@@ -51,6 +51,7 @@ rm -f /etc/rpm/macros.kiosk /etc/xdg/kritarc /etc/xdg/mimeapps.list \
 if command -v flatpak >/dev/null 2>&1; then
   flatpak override --system --reset com.sweethome3d.Sweethome3d >/dev/null 2>&1 || true
   flatpak override --system --reset org.blender.Blender >/dev/null 2>&1 || true
+  flatpak override --system --reset org.turbowarp.TurboWarp >/dev/null 2>&1 || true
 fi
 systemctl disable --now art-kit-daily.timer dnf5-automatic.timer \
   art-kit-telemetry.timer art-kit-reporter.path art-kit-reporter.timer >/dev/null 2>&1 || true

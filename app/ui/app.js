@@ -20,6 +20,37 @@ function toast(text) {
   clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, 2000);
 }
 
+// ---------- small rewards: chimes (made here, no sound files) and confetti ----------
+let audio = null;
+function chime(notes) {
+  try {
+    audio = audio || new AudioContext();
+    audio.resume();
+    notes.forEach((hz, i) => {
+      const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + i * 0.09;
+      o.type = 'triangle'; o.frequency.value = hz;
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.16, t + 0.01); g.gain.exponentialRampToValueAtTime(0.001, t + 0.5);
+      o.connect(g).connect(audio.destination); o.start(t); o.stop(t + 0.55);
+    });
+  } catch (e) { /* no sound device: stay silent */ }
+}
+const pop = () => chime([660, 990]);
+function celebrate() {
+  chime([523, 659, 784, 1047, 1319]);
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  for (let i = 0; i < 48; i++) {
+    const c = document.createElement('i');
+    c.className = 'confetti';
+    c.style.background = ['#d9a441', '#2f9d86', '#d9534f', '#5b8def', '#f3e3b3'][i % 5];
+    document.body.append(c);
+    const x = (Math.random() - 0.5) * innerWidth * 0.9, y = -innerHeight * (0.25 + Math.random() * 0.5);
+    c.animate([{transform: 'translate(0, 0)', opacity: 1},
+               {transform: `translate(${x * 0.7}px, ${y}px) rotate(${x}deg)`, opacity: 1, offset: 0.4, easing: 'ease-in'},
+               {transform: `translate(${x}px, 20vh) rotate(${x * 3}deg)`, opacity: 0.6}],
+              {duration: 1500 + Math.random() * 900, easing: 'ease-out'}).onfinish = () => c.remove();
+  }
+}
+
 function el(html) {
   const d = document.createElement('div');
   d.innerHTML = html;
@@ -224,7 +255,10 @@ async function lesson(topic, dir) {
       h2.nextElementSibling.classList.add('checklist');
       for (const li of h2.nextElementSibling.querySelectorAll('li')) {
         li.tabIndex = 0;
-        li.addEventListener('click', () => li.classList.toggle('checked'));
+        li.addEventListener('click', () => {
+          if (!li.classList.toggle('checked')) return;
+          [...li.parentElement.children].every(x => x.classList.contains('checked')) ? celebrate() : pop();
+        });
       }
     }
   }
@@ -243,7 +277,7 @@ async function lesson(topic, dir) {
   nav.className = 'nav';
   nav.append(button('‹ Previous', () => l.prev && go(() => lesson(topic, l.prev), true)),
     button(l.done ? '✓ Done' : 'Done', async e => {
-      await api('done', {topic, dir}); e.target.textContent = '✓ Done'; toast('Well done!');
+      await api('done', {topic, dir}); e.target.textContent = '✓ Done'; toast('Well done!'); celebrate();
     }, 'primary'),
     button('Next ›', () => l.next && go(() => lesson(topic, l.next), true)));
   nav.children[0].disabled = !l.prev; nav.children[2].disabled = !l.next;
@@ -279,7 +313,7 @@ async function inspire() {
 
 function imageTools(img) {
   if (img.art) return [['Open in Krita', () => krita(img.rel, 1)]];  // already in My picks
-  return [['Keep ♥', async () => { if ((await api('save', {rel: img.rel})).ok) toast('Kept! See My picks.'); }],
+  return [['Keep ♥', async () => { if ((await api('save', {rel: img.rel})).ok) { toast('Kept! See My picks.'); pop(); } }],
           ['Open in Krita', () => krita(img.rel)]];
 }
 
@@ -349,7 +383,7 @@ async function note() {
   d.append(button('Save note', async () => {
     if (!t.value.trim()) return;
     const r = await api('note', {text: t.value});
-    if (r.ok) { toast('Saved'); t.value = ''; showOld(); }
+    if (r.ok) { toast('Saved'); pop(); t.value = ''; showOld(); }
   }, 'primary'));
   d.append(el('<h2 class="group">Your notes</h2>').firstChild, old);
   main.append(d);

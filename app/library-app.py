@@ -105,7 +105,7 @@ def on_activate(app, lib):
                                allow_file_access_from_file_urls=False,
                                allow_universal_access_from_file_urls=False,
                                enable_back_forward_navigation_gestures=False,
-                               enable_webaudio=False, enable_webgl=False, enable_media=False)
+                               enable_webaudio=True, enable_webgl=False, enable_media=False)
     view = WebKit.WebView(web_context=ctx, network_session=session, settings=settings)
     view.connect('decide-policy', on_policy)
     view.connect('context-menu', lambda *a: True)        # no right-click menu

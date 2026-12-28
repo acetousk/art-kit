@@ -18,7 +18,7 @@ check 'Pen and touch driver runs' sh -c "systemctl list-units --state=running --
 fi
 check 'USB storage blocked' sh -c "grep -q 'install usb-storage /bin/false' /etc/modprobe.d/kiosk-usb.conf && grep -q 'install uas /bin/false' /etc/modprobe.d/kiosk-usb.conf"
 check 'Krita Python removed' sh -c "! find /usr -name kritapykrita.so -print -quit 2>/dev/null | grep -q ."
-for app in com.sweethome3d.Sweethome3d org.blender.Blender; do
+for app in com.sweethome3d.Sweethome3d org.blender.Blender org.turbowarp.TurboWarp; do
   if flatpak override --show "$app" 2>/dev/null | grep -q 'shared=!network;' &&
      flatpak override --show "$app" 2>/dev/null | grep -q "/home/$KID/Art" &&
      flatpak override --show "$app" 2>/dev/null | grep -Eq "^filesystems=(.*;)?/var/lib/art-kit/Library:ro(;|$)"; then

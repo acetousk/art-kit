@@ -367,6 +367,8 @@ class TestProblemReporterFlows(unittest.TestCase):
         self.assertGreaterEqual(folders.get('00-3D-Build-Ideas', 0), 20)
         self.assertGreaterEqual(folders.get('00-Sketches-and-Ink', 0), 40)
         self.assertGreaterEqual(folders.get('00-Storybook-and-Cartoon', 0), 60)
+        self.assertGreaterEqual(folders.get('00-Cartoon-Adventures', 0), 50)
+        self.assertGreaterEqual(folders.get('00-Ghibli-Movies', 0), 60)
 
     def test_library_transparent_png_thumb_and_lucky(self):
         from PIL import Image
@@ -548,6 +550,13 @@ class TestProblemReporterFlows(unittest.TestCase):
             dock.show(object(), dock.APPS[2])  # tap Blender while low RAM
         mock_dlg.assert_called_once_with('--memory', 'Blender')
         self.assertIs(dock.current_art[0], dock.APPS[0])
+
+    def test_scratch_is_an_art_app(self):
+        self.assertEqual(dock.APPS[4][0], 'Scratch')
+        self.assertEqual(dock.LIB_APP[0], 'Library')
+        self.assertIn(dock.APPS[4][1], dock.HEAVY)
+        self.assertEqual(dock.file_app_for('Game.sb3'), 'Scratch')
+        self.assertRegex('turbowarp-desktop', dock.APPS[4][2])
 
 
 if __name__ == '__main__':

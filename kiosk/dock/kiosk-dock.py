@@ -40,17 +40,18 @@ APPS = [
     ('3D Home', 'art-sweethome3d.service', 'sweethome3d', ['flatpak', 'run', 'com.sweethome3d.Sweethome3d'], 650),
     ('Blender', 'art-blender.service', '^blender$', ['/opt/art-kit/dock/blender-open'], 850),
     ('Library', 'art-library.service', '^library-app', None, 300),
+    ('Scratch', 'art-scratch.service', 'turbowarp', ['/opt/art-kit/dock/scratch-open'], 600),
 ]
-HEAVY = {'krita-kiosk.service', 'art-sweethome3d.service', 'art-blender.service'}
+HEAVY = {'krita-kiosk.service', 'art-sweethome3d.service', 'art-blender.service', 'art-scratch.service'}
 LIB_APP = APPS[3]
 SPLIT_RATIO = 0.36  # left 36% = Library guide, right 64% = active art app
 REPORT_CATEGORIES = ['Pen / Touch', 'Window / Bar', 'App stuck', 'Saving / Files', 'Wi-Fi', 'Other']
 ART_SUBDIRS = ('Drawing', 'Painting', 'Nature and Landscapes', 'Anime and Storybook',
-               'Revoy', 'Design', 'Lettering', 'Interior Design', '3D Home', 'Blender', 'Notes', 'Inspire')
+               'Revoy', 'Design', 'Lettering', 'Interior Design', '3D Home', 'Blender', 'Scratch', 'Notes', 'Inspire')
 
 CSS = b"""
 window, .dock { background: #1e1e20; border-top: 1px solid #2e2e34; }
-.dock button { min-height: 76px; min-width: 126px; margin: 10px 6px; padding: 0 22px; font-size: 21px; font-weight: 600;
+.dock button { min-height: 76px; min-width: 104px; margin: 10px 5px; padding: 0 12px; font-size: 21px; font-weight: 600;
                color: #b4b4bc; background: #26262b; border: none; border-radius: 14px; box-shadow: none; }
 .dock button:active { background: #3e3e46; }
 .dock button.running { color: #f0f0f4; background-image: linear-gradient(#d9a441, #d9a441);
@@ -58,7 +59,7 @@ window, .dock { background: #1e1e20; border-top: 1px solid #2e2e34; }
 .dock button.front { color: #ffffff; background-color: #383842; }
 @keyframes pulse { from { opacity: 1; } to { opacity: 0.4; } }
 .dock button.opening { color: #ffffff; animation: pulse 0.7s ease-in-out infinite alternate; }
-.dock button.menu-btn { min-width: 132px; background: #2f3542; color: #ffffff; }
+.dock button.menu-btn { min-width: 112px; background: #2f3542; color: #ffffff; }
 .dock label.status { color: #9a9aa4; font-size: 19px; font-weight: 600; margin: 0 10px; }
 .kiosk-dialog { background: #202024; color: #f0f0f4; padding: 24px 28px 124px 28px; }
 .kiosk-dialog label.heading { font-size: 28px; font-weight: 700; color: #ffffff; }
@@ -478,6 +479,15 @@ def on_request(monitor, f, other, event):
         else:
             subprocess.Popen(['systemd-run', '--user', '--quiet', '--collect', '--unit=' + APPS[2][1],
                               'flatpak', 'run', 'org.blender.Blender', fpath])
+    elif app_name == 'Scratch' and fpath:
+        scratch = APPS[4]
+        current_art[0] = scratch
+        if running(scratch[1]):
+            subprocess.Popen(['/opt/art-kit/dock/scratch-open', fpath])
+            raise_app(scratch[2])
+        else:
+            subprocess.Popen(['systemd-run', '--user', '--quiet', '--collect', '--unit=' + scratch[1],
+                              '/opt/art-kit/dock/scratch-open', fpath])
     else:
         krita = APPS[0]
         current_art[0] = krita
@@ -662,6 +672,8 @@ def file_app_for(filename):
         return '3D Home'
     if ext == '.blend':
         return 'Blender'
+    if ext in ('.sb3', '.sb2', '.sb'):
+        return 'Scratch'
     if ext in ('.txt', '.md'):
         return 'Note'
     return ''
@@ -1144,7 +1156,7 @@ def open_files_dialog(app):
         for item in entries:
             row = Gtk.Box(spacing=6)
             when = datetime.datetime.fromtimestamp(item['mtime']).strftime('%b %d %H:%M')
-            icon = '📁 ' if item['is_dir'] else '🎨 ' if item['app'] == 'Krita' else '🏠 ' if item['app'] == '3D Home' else '🧊 ' if item['app'] == 'Blender' else '📝 '
+            icon = '📁 ' if item['is_dir'] else '🎨 ' if item['app'] == 'Krita' else '🏠 ' if item['app'] == '3D Home' else '🧊 ' if item['app'] == 'Blender' else '🧩 ' if item['app'] == 'Scratch' else '📝 '
             meta = '' if item['is_dir'] else ('   (%s · %s · %s)' % (item['app'], _fmt_size(item['size']), when))
             open_btn = Gtk.Button(label=icon + item['name'] + meta, hexpand=True)
 
@@ -1154,7 +1166,7 @@ def open_files_dialog(app):
                     render()
                     return
                 target = file_app_for(it['name'])
-                if target in ('Krita', '3D Home', 'Blender'):
+                if target in ('Krita', '3D Home', 'Blender', 'Scratch'):
                     request_open_file(it['path'], target)
                     status.set_text('Opening in %s…' % target)
                     GLib.timeout_add(600, lambda: (win.destroy(), False)[1])
@@ -1213,7 +1225,7 @@ def open_files_dialog(app):
                                 try:
                                     restored = restore_history_version(snap['path'], orig['rel'])
                                     target = file_app_for(restored)
-                                    if target in ('Krita', '3D Home', 'Blender'):
+                                    if target in ('Krita', '3D Home', 'Blender', 'Scratch'):
                                         request_open_file(restored, target)
                                         status.set_text('Opened earlier version in %s…' % target)
                                         GLib.timeout_add(600, lambda: (win.destroy(), False)[1])
